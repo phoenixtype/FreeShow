@@ -14,7 +14,8 @@ export type NemotronWorkerRequest = { type: "start"; language?: string; decodeLa
 export type NemotronWorkerResponse = { type: "ready" } | { type: "segment"; segment: TranscriberSegment } | { type: "interim"; text: string } | { type: "error"; message: string } | { type: "stopped" } | { type: "alive" }
 
 const SAMPLE_RATE = 16000
-const TOO_LATE_MS = 8000
+// words heard this late are too late for the screen: the verse would come up after it was read
+const TOO_LATE_MS = 4000
 const CAUGHT_UP_MS = 1000
 
 // the export's encoder grid: one step per 1120ms of audio, 12.5 decoder frames per second

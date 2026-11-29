@@ -93,4 +93,12 @@ describe("a computer that cannot keep up", () => {
         driver.pushLive(new Uint8Array([4]), now - 500, now)
         expect(taken).toEqual([1, 4])
     })
+
+    it("does not fall more than a few seconds behind", () => {
+        const { driver, taken } = heard()
+        const now = 100_000
+        driver.pushLive(new Uint8Array([1]), now - 3500, now)
+        driver.pushLive(new Uint8Array([2]), now - 4500, now)
+        expect(taken).toEqual([1])
+    })
 })

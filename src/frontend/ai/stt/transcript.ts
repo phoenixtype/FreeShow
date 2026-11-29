@@ -206,6 +206,7 @@ export class Transcript {
         return { chunkWithOverlap: "", newWordsCount: 0 }
     }
 
+    private static readonly REVISED_RUN = 8
     private static calculateStartIndex(words: string[]): number {
         if (!this.lastSentWords.length) return 0
 
@@ -237,6 +238,15 @@ export class Transcript {
             if (tail.every((w, idx) => w === head[idx])) return seam
         }
 
-        return 0
+        // 4. The last words were heard again differently: what still lines up was sent before,
+        // only the rest is new. Starting from nothing would search the whole window again and
+        // bring back verses said a minute ago.
+        let longest = 0
+        for (let shift = 0; shift < last.length; shift++) {
+            let run = 0
+            while (shift + run < last.length && run < curr.length && last[shift + run] === curr[run]) run++
+            longest = Math.max(longest, run)
+        }
+        return longest >= this.REVISED_RUN ? longest : 0
     }
 }

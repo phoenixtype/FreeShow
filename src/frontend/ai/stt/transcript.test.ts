@@ -26,6 +26,13 @@ describe("Transcript window", () => {
         expect(curr.length - start(last, curr)).toBe(5)
     })
 
+    it("counts only the words that changed when the last few are heard again differently", () => {
+        const before = Array.from({ length: 40 }, (_, i) => `w${i}`)
+        const last = [...before, "for", "god", "saw", "loved", "the", "whirl"]
+        const curr = [...before, "for", "god", "so", "loved", "the", "world", "that"]
+        expect(start(last, curr)).toBe(42)
+    })
+
     it("still counts a growing transcript", () => {
         expect(start(["a", "b", "c"], ["a", "b", "c", "d"])).toBe(3)
     })
