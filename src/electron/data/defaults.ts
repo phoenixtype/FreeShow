@@ -106,7 +106,10 @@ export const defaultSyncedSettings: { [key in SaveListSyncedSettings]: any } = {
         presentation: { name: "category.presentation", icon: "presentation", default: true },
         scripture: { name: "category.scripture", icon: "scripture", default: true }
     },
-    styles: {},
+    // the style the Primary output starts with
+    styles: {
+        default: { name: "Default", justifyAndTidy: true }
+    },
     profiles: {},
     timers: {
         default: { name: "05:00", type: "counter", start: 300, end: 0 }
