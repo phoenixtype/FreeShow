@@ -198,3 +198,20 @@ describe("a reference does not wait for the quote search (R10)", () => {
         windows.mockRestore()
     })
 })
+
+describe("another verse talked about while one is preached", () => {
+    it("is only offered when said in passing", async () => {
+        expect(await search("God loves you so much. We will get to verse 18 in a moment but first", "John 3:16")).toMatchObject({ content: "John 3:18", confidence: 74 })
+        expect(await search("remember back in verse 3 he said you must be born again", "John 3:16")).toMatchObject({ content: "John 3:3", confidence: 74 })
+    })
+
+    it("goes up when the room is sent to it, or it is read", async () => {
+        expect(await search("now look at verse 20", "John 3:16")).toMatchObject({ content: "John 3:20", confidence: 80 })
+        expect(await search("turn with me to verse 3", "John 3:16")).toMatchObject({ content: "John 3:3", confidence: 80 })
+        expect(await search("verse 21 says", "John 3:16")).toMatchObject({ content: "John 3:21", confidence: 80 })
+    })
+
+    it("still follows on to the next verse", async () => {
+        expect(await search("and verse 17", "John 3:16")).toMatchObject({ content: "John 3:17", confidence: 85 })
+    })
+})

@@ -9,6 +9,10 @@ import { normalizeReferences, withoutOrdinalAside } from "./references"
 const COUNTED_WORDS = /^\s*(?:things|people|days|years|times|of|out|is|was|men|women|friends|letters)\b/iu
 const LEAD_IN = /\b(?:turn(?: with me)? to|book of|chapter of|in|read|reading|open(?: (?:your|our|the) bibles?)?(?: (?:with me )?(?:to|at))?)\s+(?:the (?:book of )?)?$/iu
 
+// the speaker sends the room to a verse: "look at verse", "turn to verse"; or reads it: "verse five says"
+const SENT_TO = /\b(?:look(?:ing)? (?:at|in)|read(?:ing)?|turn(?: with me)? to|go(?:ing)? (?:back |down |on |over )?to|(?:back|down|over|on) to|skip(?:ping)? to|jump(?:ing)? to|see|from|start(?:ing)? (?:at|with|in)|let'?s|let us)\s+(?:in\s+|at\s+)?(?:the\s+)?$/iu
+const SAYS = /^\s*(?:\d+\s*)?(?:says|said|tells|reads|puts it|records|shows)\b/iu
+
 // a range stops at the end of the chapter
 function rangeEnd(start: number, end: number | undefined, verseCount: number): string {
     const last = Math.min(end || 0, verseCount)
@@ -147,11 +151,14 @@ export class BibleSearchDetector {
             referenceContent += rangeEnd(startVerseNum, endVerseNum ?? andNext(startVerseNum, cleanInput.slice(matchIndex + matchLength)), chapterData.verseCount)
 
             const isSequential = startVerseNum === parsedCurrent.verse + 1
+            // "back in verse three he said", "we will get to verse eighteen": talk about another
+            // verse, while the one on screen is still being preached, is only offered
+            const directed = !!inlineRef || SENT_TO.test(priorText) || SAYS.test(cleanInput.slice(matchIndex + matchLength))
 
             return {
                 type: "scripture",
                 content: referenceContent,
-                confidence: isSequential ? 85 : 80
+                confidence: isSequential ? 85 : directed ? 80 : 74
             }
         }
 
