@@ -58,7 +58,12 @@ export class AiManager {
         for (const search of this.searches) if (search.id < before) this.searches.delete(search)
     }
 
+    // an answer that took longer belongs to words the speaker has moved on from: offered, not shown
+    private static LATE_ANSWER_MS = 4000
+
     static async processSTTChunk(chunk: { chunkWithOverlap: string; newWordsCount: number; confidence?: number }) {
+        const heardAt = Date.now()
+        const late = () => Date.now() - heardAt > this.LATE_ANSWER_MS
         this.triggerBackgroundPreload()
         // watch the output from the first word heard, so slides moved by hand are seen
         this.listenToOutput()
@@ -105,7 +110,7 @@ export class AiManager {
         const meaningMatch = await searchByMeaning(chunk.chunkWithOverlap, chunk.newWordsCount, superseded)
         if (superseded()) return
         if (meaningMatch) {
-            this.newMatch(meaningMatch, false, { words: chunk.chunkWithOverlap, tier: "meaning" })
+            this.newMatch(meaningMatch, late(), { words: chunk.chunkWithOverlap, tier: "meaning" })
             this.lastMatch = Date.now()
             return
         }
@@ -118,7 +123,7 @@ export class AiManager {
         // a newer chunk has spoken since: this answer is stale
         if (superseded()) return
         if (llmMatch) {
-            this.newMatch(llmMatch, false, { words: chunk.chunkWithOverlap, tier: "model" })
+            this.newMatch(llmMatch, late(), { words: chunk.chunkWithOverlap, tier: "model" })
             this.lastMatch = Date.now()
         }
     }
@@ -160,8 +165,8 @@ export class AiManager {
     private static async songDetection(text: string): Promise<boolean> {
         const heard = songDetector()?.push(text)
         if (!heard) return false
-        // a preacher quoting a hymn over a reading is not the choir starting
-        const hit = !heard.sustained && this.scriptureRecently() ? { ...heard, confidence: Math.min(heard.confidence, 74) } : heard
+        // a line quoted in the sermon is not the song starting: only one sung for a while goes up by itself
+        const hit = heard.sustained ? heard : { ...heard, confidence: Math.min(heard.confidence, 74) }
         const recent = text.split(/\s+/).slice(-16).join(" ")
 
         // already up: on an auto-present setting, keep the screen on the line being sung,
@@ -179,14 +184,6 @@ export class AiManager {
 
         this.newMatch({ type: "lyrics", content: hit.name, confidence: hit.confidence, showId: hit.id, lyricsText: recent }, false, { words: text, tier: "song" })
         return true
-    }
-
-    private static SCRIPTURE_RECENT_MS = 60_000
-    private static lastScripture = 0
-    /** a passage is up, or was in the last minute */
-    private static scriptureRecently(): boolean {
-        if (get(screenScripture)?.reference?.book && getFirstActiveOutput()?.out?.slide?.id === "temp") this.lastScripture = Date.now()
-        return Date.now() - this.lastScripture < this.SCRIPTURE_RECENT_MS
     }
 
     private static autoLevel(type: "scripture" | "lyrics"): ConfidenceLevels {
@@ -483,7 +480,6 @@ export class AiManager {
             this.liveContent = ""
             throw new Error(`${content} could not be put up`)
         }
-        this.lastScripture = Date.now()
         this.remember(content, "scripture", () => this.present(content, reference, id))
     }
 

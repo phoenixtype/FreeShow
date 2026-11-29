@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { bestSlide, SongDetector, SongIndex, words } from "./songDetection"
+import { bestSlide, nextSungSlide, SongDetector, SongIndex, words } from "./songDetection"
 
 // public-domain hymns
 const AMAZING = "Amazing grace how sweet the sound that saved a wretch like me I once was lost but now am found was blind but now I see. 'Twas grace that taught my heart to fear and grace my fears relieved how precious did that grace appear the hour I first believed"
@@ -116,6 +116,27 @@ describe("bestSlide", () => {
 
     it("returns null when nothing matches", () => {
         expect(bestSlide(slides, "let us pray")).toBeNull()
+    })
+})
+
+describe("following the song on screen", () => {
+    const song = ["Amazing grace how sweet the sound that saved a wretch like me", "I once was lost but now am found was blind but now I see", "Twas grace that taught my heart to fear and grace my fears relieved", "How precious did that grace appear the hour I first believed"]
+
+    it("moves on to the next slide on a line", () => {
+        expect(nextSungSlide(song, "i once was lost", 0)).toBe(1)
+    })
+    it("stays when the slide on screen is still being sung", () => {
+        expect(nextSungSlide(song, "how sweet the sound that saved a wretch", 0)).toBeNull()
+    })
+    it("does not jump to another verse on a few words heard in passing", () => {
+        expect(bestSlide(song, "oh oh yeah precious did that", 0)).toBe(3)
+        expect(nextSungSlide(song, "oh oh yeah precious did that", 0)).toBeNull()
+    })
+    it("jumps when another verse is clearly being sung", () => {
+        expect(nextSungSlide(song, "how precious did that grace appear the hour i first believed", 0)).toBe(3)
+    })
+    it("goes to the slide being sung when none is on screen yet", () => {
+        expect(nextSungSlide(song, "how precious did that grace", null)).toBe(3)
     })
 })
 

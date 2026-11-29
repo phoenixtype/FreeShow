@@ -188,17 +188,34 @@ function decay(entry: { score: number; at: number }, now: number) {
     return entry.score * Math.pow(0.5, (now - entry.at) / HALF_LIFE_MS)
 }
 
-// The slide being sung: the one sharing the most triples with the latest words,
-// the very last of which count twice.
+// How many word triples each slide shares with the latest words, the very last of which count twice.
+function slideHits(slides: string[], recent: string): number[] {
+    const sung = new Set(triples(words(recent)))
+    if (!sung.size) return slides.map(() => 0)
+    const latest = new Set(triples(words(recent).slice(-LATEST_WORDS)))
+    return slides.map((text) => triples(words(text)).reduce((count, t) => count + (sung.has(t) ? 1 : 0) + (latest.has(t) ? 1 : 0), 0))
+}
+
+// The slide being sung: the one sharing the most triples with the latest words.
 // A chorus shows up on several slides, so among equals the first at or after
 // `from` (the slide on screen) wins: the song moves on rather than back.
 export function bestSlide(slides: string[], recent: string, from = 0): number | null {
-    const sung = new Set(triples(words(recent)))
-    if (!sung.size) return null
-    const latest = new Set(triples(words(recent).slice(-LATEST_WORDS)))
-    const hits = slides.map((text) => triples(words(text)).reduce((count, t) => count + (sung.has(t) ? 1 : 0) + (latest.has(t) ? 1 : 0), 0))
+    const hits = slideHits(slides, recent)
     const most = Math.max(0, ...hits)
     if (!most) return null
     const ahead = hits.findIndex((h, i) => h === most && i >= from)
     return ahead >= 0 ? ahead : hits.indexOf(most)
+}
+
+const JUMP_HITS = 4
+
+// The slide to move to from the one on screen, or null to stay. The next slide follows on
+// a line; any other needs clearly more of it heard than of the slide on screen, so a phrase
+// two parts of a song share does not throw the screen to another verse.
+export function nextSungSlide(slides: string[], recent: string, live: number | null): number | null {
+    const index = bestSlide(slides, recent, live ?? 0)
+    if (index === null || index === live) return null
+    if (live === null || index === live + 1) return index
+    const hits = slideHits(slides, recent)
+    return hits[index] >= JUMP_HITS && hits[index] >= 2 * (hits[live] || 0) ? index : null
 }

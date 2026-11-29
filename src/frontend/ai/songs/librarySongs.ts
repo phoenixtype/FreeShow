@@ -8,7 +8,7 @@ import { startShow } from "../../components/helpers/showActions"
 import { loadShows } from "../../components/helpers/setShow"
 import { shows, showsCache, textCache } from "../../stores"
 import { findSection } from "./sections"
-import { bestSlide, SongDetector, SongIndex } from "./songDetection"
+import { bestSlide, nextSungSlide, SongDetector, SongIndex } from "./songDetection"
 
 let detector: SongDetector | null = null
 let builtFrom: unknown = null
@@ -67,9 +67,8 @@ export async function presentSong(showId: string, recent: string) {
 // The song is already up: move to the slide being sung, if it is another one.
 export async function followSong(showId: string, recent: string): Promise<boolean> {
     const slides = await slideTexts(showId)
-    const live = liveSlideIndex()
-    const index = bestSlide(slides, recent, live ?? 0)
-    if (index === null || index === live) return false
+    const index = nextSungSlide(slides, recent, liveSlideIndex())
+    if (index === null) return false
     await startShow(showId, index)
     return true
 }

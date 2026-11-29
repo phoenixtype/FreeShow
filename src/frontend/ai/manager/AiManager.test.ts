@@ -41,7 +41,7 @@ vi.mock("../agent/control", () => ({
     }
 }))
 vi.mock("../agent/presentPassage", () => ({ presentPassage: screen.present, currentScripture: screen.current, otherTab: () => "" }))
-vi.mock("../llm/aiDetection", () => ({ usesAiDetection: () => false }))
+vi.mock("../llm/aiDetection", () => ({ usesAiDetection: vi.fn(() => false) }))
 vi.mock("../llm/llmManager", () => ({ getLLMManager: () => null }))
 vi.mock("../scripture/BibleCacheManager", () => ({ BibleCacheManager: { getCache: vi.fn(async () => null), getCanon: vi.fn(), preloadAllInBackground: vi.fn() } }))
 vi.mock("../scripture/BibleVersionDetector", () => ({ detectBibleVersion: vi.fn(async () => null) }))
@@ -57,6 +57,8 @@ import { presentSong, songDetector } from "../songs/librarySongs"
 import { BibleCacheManager } from "../scripture/BibleCacheManager"
 import { detectBibleEvents } from "../scripture/bibleEvents"
 import { logDetection } from "../records/detectionLog"
+import { usesAiDetection } from "../llm/aiDetection"
+import { searchByMeaning } from "../scripture/meaningSearch"
 import { AiManager } from "./AiManager"
 
 const manager = AiManager as any
@@ -167,11 +169,13 @@ describe("a few lyric words over a reading (B14)", () => {
         expect(presentSong).toHaveBeenCalledTimes(1)
     })
 
-    it("shows it as before when no scripture has been up", async () => {
+    it("only offers a line quoted in the sermon, with no scripture up", async () => {
+        aiSuggestions.set([])
         sing(false)
         await manager.songDetection("amazing grace how sweet the sound")
         await settle()
-        expect(presentSong).toHaveBeenCalledTimes(1)
+        expect(presentSong).not.toHaveBeenCalled()
+        expect(get(aiSuggestions)).toMatchObject([{ content: "Amazing Grace", confidence: 74, action: "present_song" }])
     })
 })
 
@@ -338,5 +342,34 @@ describe("what is written to the detection log", () => {
         await AiManager.navigateNow({ type: "verse-step", delta: 1 })
         await AiManager.showReference("John 3:16")
         expect(lines()).toEqual([["command", "John 3:15", "shown"]])
+    })
+})
+
+describe("an answer that comes back late", () => {
+    const ask = async (takesMs: number) => {
+        let now = 5_000_000
+        const clock = vi.spyOn(Date, "now").mockImplementation(() => now)
+        vi.mocked(usesAiDetection).mockReturnValue(true)
+        vi.mocked(BibleCacheManager.getCanon).mockResolvedValue({ search: async () => null } as any)
+        vi.mocked(searchByMeaning).mockImplementationOnce(async () => {
+            now += takesMs
+            return { type: "scripture", content: "John 3:16", confidence: 90 } as any
+        })
+        manager.lastMatch = 0
+        await AiManager.processSTTChunk({ chunkWithOverlap: "how much God loves the whole world", newWordsCount: 7 })
+        await settle()
+        clock.mockRestore()
+        vi.mocked(usesAiDetection).mockReturnValue(false)
+    }
+
+    it("is shown when it is quick", async () => {
+        await ask(1000)
+        expect(screen.present).toHaveBeenCalledWith("John 3:16", "")
+    })
+
+    it("is only offered once the speaker has moved on", async () => {
+        await ask(6000)
+        expect(screen.present).not.toHaveBeenCalled()
+        expect(get(aiSuggestions)).toMatchObject([{ content: "John 3:16", action: "present" }])
     })
 })
