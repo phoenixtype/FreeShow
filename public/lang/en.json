@@ -1463,6 +1463,7 @@
         "audio_crossfade": "Audio crossfade",
         "playlist_volume": "Playlist volume",
         "clear_style_background_on_text": "Clear style background when slide is active",
+        "justify_and_tidy": "Justify and tidy text",
         "resolution": "Resolution",
         "aspect_ratio": "Aspect ratio",
         "output_resolution_ratio": "Use output resolution aspect ratio",

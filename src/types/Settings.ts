@@ -28,6 +28,7 @@ export interface Styles {
     showAsFaded?: boolean
     lineOpacity?: number // default is 50%
     skipVirtualBreaks?: boolean // break on [_VB] chars only for templates with this option
+    justifyAndTidy?: boolean // justified lines, and footnote marks, stray spaces and hanging commas taken out
     template?: string // slide
     templateScripture?: string
     templateScripture_2?: string
