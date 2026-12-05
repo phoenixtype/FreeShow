@@ -397,35 +397,18 @@
 
                                 <!-- class:height={!line.text?.[0]?.value.length} -->
                                 {#if !chordOnly}
+                                    <!-- nothing between the tags inside: on a justified line a space here is stretched into a gap -->
+                                    <!-- prettier-ignore -->
                                     <div
                                         class="break"
                                         class:normalWrap={normalWrap || justify || (isStage ? typeof stageItem?.style === "string" && (stageItem?.style.includes("justify") || stageItem?.style.includes("nowrap")) : line.align?.includes("justify") || line.align?.includes("left") || JSON.stringify(line).includes("nowrap"))}
+                                        class:justified={justify}
                                         class:reveal={(centerPreview || isStage) && item?.lineReveal && revealed < i}
                                         class:smallFontSize={smallFontSize || customFontSize || textAnimation.includes("font-size")}
                                         style="position: relative;{style ? lineStyle : ''}{style ? line.align : ''}{style && justify ? justifyAlign(line.align) : ''}{height ? `height: ${height}px;` : ''}{item?.list?.enabled && line.text?.reduce((value, t) => (value += t.value || ''), '')?.length ? listStyle : ''}{item?.list?.enabled ? `color: ${getStyles(line.text?.[0]?.style).color || ''};` : ''}{lineHidden && outputStyle?.showAsFaded
                                             ? `opacity: ${(outputStyle.lineOpacity ?? 50) / 100};`
                                             : ''}"
-                                    >
-                                        <!-- style Lines selection in center preview -->
-                                        {#each highlighedLines || [] as box}
-                                            {#if i >= box.from && i < box.to}
-                                                <div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>
-                                            {/if}
-                                        {/each}
-
-                                        {#if line.text?.length === 0}
-                                            <span class="textContainer"><br /></span>
-                                        {:else}
-                                            {#each line.text || [] as text, ti}
-                                                {@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}
-                                                {@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}
-                                                {@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}
-
-                                                <!-- NOTE: must be on the same line for rendering ...>{@html -->
-                                                <span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>
-                                            {/each}
-                                        {/if}
-                                    </div>
+                                    >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
                                 {/if}
                             {/if}
                         {/each}
@@ -455,33 +438,16 @@
 
                     <!-- class:height={!line.text?.[0]?.value.length} -->
                     {#if !chordOnly}
+                        <!-- nothing between the tags inside: on a justified line a space here is stretched into a gap -->
+                        <!-- prettier-ignore -->
                         <div
                             class="break"
                             class:normalWrap={normalWrap || justify || (isStage ? typeof stageItem?.style === "string" && (stageItem?.style.includes("justify") || stageItem?.style.includes("nowrap")) : line.align?.includes("justify") || line.align?.includes("left") || JSON.stringify(line).includes("nowrap"))}
+                            class:justified={justify}
                             class:reveal={(centerPreview || isStage) && item?.lineReveal && revealed < i}
                             class:smallFontSize={smallFontSize || customFontSize || textAnimation.includes("font-size")}
                             style="position: relative;{style ? lineStyle : ''}{style ? line.align : ''}{style && justify ? justifyAlign(line.align) : ''}{height ? `height: ${height}px;` : ''}{item?.list?.enabled && line.text?.reduce((value, t) => (value += t.value || ''), '')?.length ? listStyle : ''}{item?.list?.enabled ? `color: ${getStyles(line.text?.[0]?.style).color || ''};` : ''}{lineHidden && outputStyle?.showAsFaded ? `opacity: ${(outputStyle.lineOpacity ?? 50) / 100};` : ''}"
-                        >
-                            <!-- style Lines selection in center preview -->
-                            {#each highlighedLines || [] as box}
-                                {#if i >= box.from && i < box.to}
-                                    <div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>
-                                {/if}
-                            {/each}
-
-                            {#if line.text?.length === 0}
-                                <span class="textContainer"><br /></span>
-                            {:else}
-                                {#each line.text || [] as text, ti}
-                                    {@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}
-                                    {@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}
-                                    {@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}
-
-                                    <!-- NOTE: must be on the same line for rendering ...>{@html -->
-                                    <span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>
-                                {/each}
-                            {/if}
-                        </div>
+                        >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
                     {/if}
                 {/if}
             {/each}
@@ -543,6 +509,10 @@
     /* normal wrap if "Text on one line (nowrap)" or Justify aligned */
     .break.normalWrap {
         text-wrap: unset;
+    }
+    /* justified words fill each line, but the last line is never one word on its own */
+    .break.normalWrap.justified {
+        text-wrap: pretty;
     }
 
     .lines .break.reveal {
