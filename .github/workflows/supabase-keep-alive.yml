@@ -1,0 +1,49 @@
+# Keeps the church library database (Supabase project gsrpimdgxepoydbrdlqx) from being paused.
+#
+# The Free plan pauses a project after a week without "a few user requests to the database each day",
+# and churches mostly sync on Sundays. Four times a day this calls keep_alive() as anon: a real query
+# through the same API the app uses, touching no data. The URL and anon key ship in every copy of the
+# app (src/frontend/scriptural/connection.ts), so they are written here and need no secrets.
+#
+# A non-200 fails the run and GitHub emails the repo owner: the project may already be paused.
+#
+# This repo is public, and GitHub turns off schedules in public repos after 60 days without a commit.
+# Each run re-enables this workflow so a quiet spell does not stop it.
+
+name: Supabase keep-alive
+
+on:
+    schedule:
+        - cron: "23 1,7,13,19 * * *"
+    workflow_dispatch:
+
+permissions:
+    actions: write
+
+jobs:
+    ping:
+        runs-on: ubuntu-latest
+        timeout-minutes: 3
+        env:
+            SUPABASE_URL: https://gsrpimdgxepoydbrdlqx.supabase.co
+            SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzcnBpbWRneGVwb3lkYnJkbHF4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg0NTQxNzIsImV4cCI6MjEwNDAzMDE3Mn0.SFxJPiJaVUx9hM0BEx8BC6tKUbvAymtNTljN2bcvmTw
+        steps:
+            - name: Query the database
+              run: |
+                  status=$(curl -sS -o body.json -w '%{http_code}' --retry 3 --retry-delay 20 --retry-all-errors \
+                    -X POST "$SUPABASE_URL/rest/v1/rpc/keep_alive" \
+                    -H "apikey: $SUPABASE_ANON_KEY" \
+                    -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+                    -H 'Content-Type: application/json' \
+                    -d '{}') || status=000
+                  echo "HTTP $status: $(cat body.json 2>/dev/null)"
+                  if [ "$status" != "200" ]; then
+                    echo "::error::The church library database answered $status. It may be paused: resume it at https://supabase.com/dashboard/project/gsrpimdgxepoydbrdlqx"
+                    exit 1
+                  fi
+
+            - name: Keep this schedule on
+              if: always()
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keep-alive.yml/enable"
