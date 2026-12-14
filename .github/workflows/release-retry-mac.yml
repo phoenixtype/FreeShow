@@ -1,0 +1,36 @@
+name: Retry the Mac release
+
+# GitHub sometimes has no macOS arm64 runner free. The Mac job then waits about 15 minutes,
+# is cancelled ("not acquired by Runner"), and the release stays a draft. The Mac build has to
+# run on arm64 (the speech engine and sharp ship arm64-only packages), so it is tried again,
+# ten minutes apart, until the release has had six attempts. Other failures are left alone.
+
+on:
+    workflow_run:
+        workflows: [Release]
+        types: [completed]
+
+permissions:
+    actions: write
+
+jobs:
+    retry:
+        if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 6
+        runs-on: ubuntu-latest
+        steps:
+            - name: Re-run the Mac job if it never got a runner
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  RUN_ID: ${{ github.event.workflow_run.id }}
+                  ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+              run: |
+                  mac="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '.jobs[] | select(.name == "Publish MacOS") | "\(.conclusion) \(.steps | length)"')"
+                  others="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '[.jobs[] | select(.name != "Publish MacOS" and .name != "Publish the draft") | select(.conclusion != "success")] | length')"
+                  echo "Mac job: $mac; other jobs not green: $others"
+                  # cancelled with no step run: it never got a runner. Anything else needs a person.
+                  if [ "$mac" != "cancelled 0" ] || [ "$others" != "0" ]; then
+                      echo "Not a runner shortage; nothing to retry."
+                      exit 0
+                  fi
+                  sleep 600
+                  gh run rerun "$RUN_ID" --failed --repo "$GITHUB_REPOSITORY"
