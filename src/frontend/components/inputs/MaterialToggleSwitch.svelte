@@ -74,7 +74,8 @@
 
         border-bottom: 1.2px solid var(--primary-lighter);
 
-        height: 50px;
+        /* a narrow column (a side panel open) wraps the label instead of cutting it off */
+        min-height: 50px;
     }
     .togglefield.centered {
         justify-content: center;
@@ -119,14 +120,15 @@
     }
 
     .toggle-label .label-text {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        display: block;
+        overflow-wrap: break-word;
+        line-height: 1.25;
         gap: 10px;
     }
 
     .switch {
         position: relative;
+        flex-shrink: 0;
         width: 40px;
         height: 22px;
         background-color: var(--primary-lighter);

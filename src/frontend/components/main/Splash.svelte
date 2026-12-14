@@ -175,7 +175,9 @@
     .ready :global(button:last-child) {
         align-self: flex-end;
     }
+    /* one checklist: every step the same width, not each the width of its words */
     .step {
+        align-self: stretch;
         display: flex;
         align-items: center;
         gap: 12px;

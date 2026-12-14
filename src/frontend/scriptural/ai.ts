@@ -15,7 +15,11 @@ const OWN_KEY = "or add your own Claude or Gemini key in Settings, Live Copilot.
 
 /** the server's refusal in words a volunteer can act on; its own text is never shown */
 function refusal(status: number, code: string): string {
-    if (status === 402) return code === "allowance_used" ? `This month's Scriptural AI is used up. Upgrade your plan, ${OWN_KEY}` : `Scriptural AI comes with a Church plan. Choose a plan, ${OWN_KEY}`
+    if (status === 402) {
+        if (code === "allowance_used") return `This month's Scriptural AI is used up. Upgrade your plan, ${OWN_KEY}`
+        if (code === "free_used") return `This month's free Scriptural AI is used up. Choose a plan, ${OWN_KEY}`
+        return `Scriptural AI comes with a Church plan. Choose a plan, ${OWN_KEY}`
+    }
     if (status === 401) return SIGN_IN
     if (status === 403) return "Scriptural AI is for owners, admins and editors of this church. Ask an admin to change your role."
     if (status === 429) return "That is a lot of requests at once. Wait a minute and try again."

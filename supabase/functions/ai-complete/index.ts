@@ -1,6 +1,7 @@
-// Scriptural AI: the app's AI features for churches on a paid plan, with no
-// key of their own. One request is counted per call against the church's
-// monthly allowance (use_ai_request_for). Claude answers; Gemini if Claude fails.
+// Scriptural AI: the app's AI features for churches with no key of their own.
+// One request is counted per call against the church's monthly allowance
+// (use_ai_request_for). On a paid plan Claude answers, Gemini if Claude fails;
+// on the free plan only the low-cost Gemini model answers.
 // POST { churchId, prompt, systemPrompt?, jsonSchema?, maxTokens?, task? } -> { text }
 import { createClient } from "npm:@supabase/supabase-js@2"
 import { admin, callerRole, cors, failure, json } from "../_shared/church.ts"
@@ -80,9 +81,12 @@ Deno.serve(async (req) => {
             const userDb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization")! } }, auth: { persistSession: false } })
             const { data: limits } = await userDb.rpc("church_limits", { target: body.churchId }).single()
             const free = (limits as { plan?: string } | null)?.plan === "free"
-            const message = free ? "Scriptural AI comes with a Church plan. Or add your own Claude or Gemini key in Settings." : "This month's Scriptural AI is used up. Upgrade, or add your own Claude or Gemini key in Settings."
-            return json({ error: free ? "plan_required" : "allowance_used", message }, 402)
+            const message = free ? "This month's free Scriptural AI is used up. Choose a plan, or add your own Claude or Gemini key in Settings." : "This month's Scriptural AI is used up. Upgrade, or add your own Claude or Gemini key in Settings."
+            return json({ error: free ? "free_used" : "allowance_used", message }, 402)
         }
+        const { data: plan, error: planError } = await admin().rpc("church_limits_internal", { target: body.churchId }).single()
+        if (planError) throw planError
+        const onFreePlan = (plan as { plan?: string } | null)?.plan === "free"
 
         // only the server settles a request: a member could hand their own back.
         // Settling swaps the amount held for this request for what it cost.
@@ -100,9 +104,10 @@ Deno.serve(async (req) => {
 
         let text: string
         try {
+            if (onFreePlan) throw new Error("free plan: Gemini only")
             text = usable(await claude(body, spent))
         } catch (claudeError) {
-            console.warn("Claude failed, trying Gemini:", String(claudeError))
+            if (!onFreePlan) console.warn("Claude failed, trying Gemini:", String(claudeError))
             try {
                 text = usable(await gemini(body, spent))
             } catch (geminiError) {

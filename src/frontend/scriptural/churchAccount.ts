@@ -48,7 +48,7 @@ export async function revokeInvite(id: string) {
 export type PaidPlan = "church" | "multi_campus"
 // prices as Stripe holds them (lookup keys scriptural_project_<plan>_<period>); limits as church_limits has them
 export const PLANS: { id: PaidPlan; name: string; monthly: number; yearly: number; includes: string }[] = [
-    { id: "church", name: "Church", monthly: 19, yearly: 190, includes: "10 people, any number of songs, 1,000 Scriptural AI requests a month" },
+    { id: "church", name: "Church", monthly: 19, yearly: 190, includes: "10 people, any number of songs, 1,000 Scriptural AI requests a month with Claude" },
     { id: "multi_campus", name: "Multi-campus", monthly: 49, yearly: 490, includes: "Everything in Church, with 50 people instead of 10 and 5,000 Scriptural AI requests a month instead of 1,000" }
 ]
 export const PLAN_NAMES: Record<string, string> = { free: "Free", church: "Church", multi_campus: "Multi-campus" }
@@ -65,16 +65,23 @@ export interface PlanState {
     canManageBilling: boolean
 }
 
-export function planState(limits: { plan: string; max_members: number | null } | undefined, subscription: { status: string; stripe_subscription_id: string | null } | null): PlanState {
-    const plan = limits?.plan || "free"
-    const billed = !!subscription?.stripe_subscription_id
-    const paymentFailed = billed && FAILED.includes(subscription!.status)
-    return { plan, maxMembers: limits?.max_members ?? null, paymentFailed, comped: plan !== "free" && !billed, canManageBilling: billed && (plan !== "free" || paymentFailed) }
+/** church_plan_state's row: members see whether a plan is billed, never the Stripe ids */
+export interface PlanRow {
+    plan: string
+    max_members: number | null
+    status: string | null
+    billed: boolean
+}
+
+export function planState(row: PlanRow | undefined): PlanState {
+    const plan = row?.plan || "free"
+    const billed = !!row?.billed
+    const paymentFailed = billed && FAILED.includes(row?.status || "")
+    return { plan, maxMembers: row?.max_members ?? null, paymentFailed, comped: plan !== "free" && !billed, canManageBilling: billed && (plan !== "free" || paymentFailed) }
 }
 
 export async function loadPlanState(churchId: string): Promise<PlanState> {
-    const [limits, { data: rows }] = await Promise.all([rpc<{ plan: string; max_members: number }[]>("church_limits", { target: churchId }), churchLibrary.rest<{ status: string; stripe_subscription_id: string | null }[]>(`church_subscriptions?select=status,stripe_subscription_id&church_id=eq.${churchId}`, { signedIn: true })])
-    return planState(limits?.[0], rows?.[0] || null)
+    return planState((await rpc<PlanRow[]>("church_plan_state", { target: churchId }))?.[0])
 }
 
 /** Something is on a screen: no upgrade prompts until it is cleared. */

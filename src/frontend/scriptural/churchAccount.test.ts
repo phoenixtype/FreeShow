@@ -19,18 +19,24 @@ vi.mock("./connection", () => {
 import { deleteAccount, deleteChurch, exportSongs, isLive, PLANS, planState, priceId, rolesICanGive } from "./churchAccount"
 
 describe("the church's plan", () => {
-    const limits = { plan: "church", max_members: 10, max_songs: null }
+    const row = (plan: string, status: string | null, billed: boolean) => ({ plan, max_members: 10, status, billed })
 
     it("says when a payment failed", () => {
-        expect(planState(limits, { status: "past_due", stripe_subscription_id: "sub_1" }).paymentFailed).toBe(true)
-        expect(planState({ ...limits, plan: "free" }, { status: "unpaid", stripe_subscription_id: "sub_1" }).paymentFailed).toBe(true)
-        expect(planState(limits, { status: "active", stripe_subscription_id: "sub_1" }).paymentFailed).toBe(false)
+        expect(planState(row("church", "past_due", true)).paymentFailed).toBe(true)
+        expect(planState(row("free", "unpaid", true)).paymentFailed).toBe(true)
+        expect(planState(row("church", "active", true)).paymentFailed).toBe(false)
     })
     it("offers no billing page for a plan given by hand", () => {
-        const given = planState(limits, { status: "active", stripe_subscription_id: null })
-        expect([given.comped, given.canManageBilling]).toEqual([true, false])
-        expect(planState(limits, { status: "active", stripe_subscription_id: "sub_1" }).canManageBilling).toBe(true)
-        expect(planState({ ...limits, plan: "free" }, null).canManageBilling).toBe(false)
+        const given = planState(row("multi_campus", "active", false))
+        expect([given.plan, given.comped, given.canManageBilling]).toEqual(["multi_campus", true, false])
+        expect(planState(row("church", "active", true)).canManageBilling).toBe(true)
+        expect(planState(row("free", null, false)).canManageBilling).toBe(false)
+        expect(planState(undefined).plan).toBe("free")
+    })
+    it("reads the plan through church_plan_state, never the Stripe ids members cannot read", () => {
+        const source = readFileSync(join(__dirname, "churchAccount.ts"), "utf8")
+        expect(source).toContain('"church_plan_state"')
+        expect(source).not.toContain("stripe_subscription_id")
     })
     it("can buy both paid plans, monthly or yearly", () => {
         expect(PLANS.map((p) => [p.monthly, p.yearly])).toEqual([
@@ -42,11 +48,14 @@ describe("the church's plan", () => {
     })
 })
 
+// the last case before "from current_plan" in church_limits_internal
+const AI_REQUESTS = /when 'multi_campus' then (\d+) when 'church' then (\d+) else (\d+) end\s+from current_plan/
+
 describe("what Multi-campus is said to add", () => {
     const file = (path: string) => readFileSync(join(__dirname, "../../..", path), "utf8")
-    const limits = file("supabase/migrations/20261126110000_church_limits_members_only.sql")
+    const limits = file("supabase/migrations/20261214120000_free_plan_ai_and_plan_state.sql")
     const [, manyPeople, people] = limits.match(/when 'multi_campus' then (\d+) when 'church' then (\d+) else 3 end/)!
-    const [, manyAsks, asks] = limits.match(/when 'multi_campus' then (\d+) when 'church' then (\d+) else 0 end/)!
+    const [, manyAsks, asks] = limits.match(AI_REQUESTS)!
     const spoken = (n: string) => Number(n).toLocaleString("en-US")
     const section = file("site/pricing/index.html").split("<h2>Multi-campus")[1].split("</ul>")[0]
 
@@ -57,6 +66,16 @@ describe("what Multi-campus is said to add", () => {
             // songs are already unlimited on Church, and media sync is not sold
             expect(text).not.toMatch(/more songs|storage|media|\d\s?GB|per campus|across campuses/i)
         }
+    })
+})
+
+describe("what Free is said to include", () => {
+    const file = (path: string) => readFileSync(join(__dirname, "../../..", path), "utf8")
+    const [, , , freeAsks] = file("supabase/migrations/20261214120000_free_plan_ai_and_plan_state.sql").match(AI_REQUESTS)!
+
+    it("is the free allowance the database gives", () => {
+        const free = file("site/pricing/index.html").split("<h2>Free</h2>")[1].split("</ul>")[0]
+        expect(free).toContain(`${Number(freeAsks).toLocaleString("en-US")} Scriptural AI requests a month`)
     })
 })
 
