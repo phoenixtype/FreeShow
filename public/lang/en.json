@@ -2299,7 +2299,6 @@
         "countdown_name": "Service countdown",
         "countdown_up": "Counting down to $1.",
         "countdown_not_a_time": "That is not a time on the clock.",
-        "countdown_not_today": "A countdown can only run to a time later today.",
         "start_countdown": "Start countdown",
         "stop_countdown": "Stop countdown"
     },

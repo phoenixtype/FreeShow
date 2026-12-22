@@ -88,7 +88,7 @@ describe("startCountdownTo", () => {
 
     it("puts one clock timer and one overlay up, over what is showing", () => {
         expect(startCountdownTo(10, 30)).toEqual({ ok: true, at: "10:30" })
-        expect(get(timers)).toEqual({ [COUNTDOWN_TIMER_ID]: { name: "operator.countdown_name", type: "clock", time: "10:30" } })
+        expect(get(timers)).toEqual({ [COUNTDOWN_TIMER_ID]: { name: "operator.countdown_name", type: "clock", time: "10:30", until: expect.any(Number) } })
         const items = get(overlays)[COUNTDOWN_OVERLAY_ID].items
         expect(items[0].lines?.[0].text[0].value).toBe("operator.countdown_label")
         expect(items[1]).toMatchObject({ type: "timer", timer: { id: COUNTDOWN_TIMER_ID } })
@@ -102,7 +102,7 @@ describe("startCountdownTo", () => {
         overlays.update((all) => ({ ...all, [COUNTDOWN_OVERLAY_ID]: { ...all[COUNTDOWN_OVERLAY_ID], name: "Our countdown", items: [] } }))
         timers.update((all) => ({ ...all, [COUNTDOWN_TIMER_ID]: { ...all[COUNTDOWN_TIMER_ID], name: "Ours" } }))
         expect(startCountdownTo(11, 5, "am")).toEqual({ ok: true, at: "11:05" })
-        expect(get(timers)).toEqual({ [COUNTDOWN_TIMER_ID]: { name: "Ours", type: "clock", time: "11:05" } })
+        expect(get(timers)).toEqual({ [COUNTDOWN_TIMER_ID]: { name: "Ours", type: "clock", time: "11:05", until: expect.any(Number) } })
         expect(get(overlays)).toEqual({ [COUNTDOWN_OVERLAY_ID]: expect.objectContaining({ name: "Our countdown", items: [] }) })
         expect(up()).toEqual(["watermark", COUNTDOWN_OVERLAY_ID])
     })
@@ -150,13 +150,21 @@ describe("startCountdownTo", () => {
         outLocked.set(false)
     })
 
-    it("refuses what is not a time, and a time that is not today", () => {
+    it("refuses what is not a time", () => {
         expect(startCountdownTo(25, 0)).toEqual({ ok: false, reason: "operator.countdown_not_a_time" })
-        // a clock timer counts to a time on today's date, so tomorrow morning cannot be shown
-        vi.setSystemTime(at(22, 0))
-        expect(startCountdownTo(7, 0)).toEqual({ ok: false, reason: "operator.countdown_not_today" })
-        expect(startCountdownTo(21, 0)).toEqual({ ok: false, reason: "operator.countdown_not_today" })
         expect(get(timers)).toEqual({})
         expect(up()).toEqual(["watermark"])
+    })
+
+    it("runs past midnight, for a crossover night", () => {
+        vi.setSystemTime(at(23, 50))
+        expect(startCountdownTo(0, 0)).toEqual({ ok: true, at: "00:00" })
+        const midnight = new Date(at(23, 50).getTime() + 10 * 60 * 1000)
+        expect((get(timers) as any)[COUNTDOWN_TIMER_ID]).toMatchObject({ type: "clock", time: "00:00", until: midnight.getTime() })
+        // still up a minute before midnight, down at midnight
+        vi.advanceTimersByTime(9 * 60 * 1000)
+        expect(up()).toContain(COUNTDOWN_OVERLAY_ID)
+        vi.advanceTimersByTime(60 * 1000)
+        expect(up()).not.toContain(COUNTDOWN_OVERLAY_ID)
     })
 })

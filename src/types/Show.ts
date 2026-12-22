@@ -238,6 +238,8 @@ export interface Timer {
     endDynamic?: string
     event?: string
     time?: string
+    /** for a clock timer started for a moment on another day: that moment, in milliseconds (clockTimer.ts) */
+    until?: number
 
     // PCO Live
     pco?: {

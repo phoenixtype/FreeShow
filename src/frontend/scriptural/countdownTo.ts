@@ -1,4 +1,6 @@
 // "The service starts at 10:30": a countdown on the screen to a time on the clock.
+// It runs across midnight too (a crossover night's count to the new year): the timer holds
+// the moment itself, not only the time of day (timers/clockTimer.ts).
 // One clock timer and one overlay, each with a fixed id: the app's own timers do the
 // counting, and a church styles the overlay once in the overlay editor and keeps it.
 
@@ -79,11 +81,8 @@ export function startCountdownTo(hour: number, minute: number, meridiem?: Meridi
 
     const now = new Date()
     const time = nextTimeFor(hour, minute, now, meridiem)
-    // a clock timer counts to a time on today's date (getTimeUntilClock), so it reads zero until midnight for one tomorrow
-    if (time.getDate() !== now.getDate()) return { ok: false, reason: translateText("operator.countdown_not_today") }
-
     const at = clockText(time)
-    timers.update((all) => ({ ...all, [COUNTDOWN_TIMER_ID]: { ...all[COUNTDOWN_TIMER_ID], name: all[COUNTDOWN_TIMER_ID]?.name || translateText("operator.countdown_name"), type: "clock", time: at } }))
+    timers.update((all) => ({ ...all, [COUNTDOWN_TIMER_ID]: { ...all[COUNTDOWN_TIMER_ID], name: all[COUNTDOWN_TIMER_ID]?.name || translateText("operator.countdown_name"), type: "clock", time: at, until: time.getTime() } }))
     if (!get(overlays)[COUNTDOWN_OVERLAY_ID]) overlays.update((all) => ({ ...all, [COUNTDOWN_OVERLAY_ID]: countdownOverlay() }))
     putOverlayUp(COUNTDOWN_OVERLAY_ID)
     takeDownAt(time)

@@ -1,3 +1,4 @@
+import { secondsToMoment } from "./clockTimer"
 import { get } from "svelte/store"
 import { uid } from "uid"
 import type { Timer } from "../../../../types/Show"
@@ -104,7 +105,7 @@ export function getCurrentTimerValue(timer: Timer, ref: any, today: Date, update
             currentTime = timer.type === "pco_live" ? 0 : timer.startDynamic !== undefined ? (getTimerDynamicValue(timer.startDynamic) ?? 0) : timer.start || 0
         }
     } else if (timer.type === "clock") {
-        currentTime = getTimeUntilClock(timer.time!, today)
+        currentTime = secondsToMoment(timer, today) ?? getTimeUntilClock(timer.time!, today)
     } else if (timer.type === "event") {
         let currentEvent = get(events)[timer.event || ""] || {}
         // if repeating event & has passed more than an hour ago
