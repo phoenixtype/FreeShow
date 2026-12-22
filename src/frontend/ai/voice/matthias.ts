@@ -106,6 +106,13 @@ export type Request =
     | { type: "search"; query: string; topic?: boolean }
     | { type: "show"; what: string; version?: string }
     | { type: "black" }
+    | { type: "theme"; name: string }
+    | { type: "theme"; off: true }
+    | { type: "check" }
+    | { type: "message"; text: string }
+    | { type: "message"; off: true }
+    | { type: "countdown-to"; hour: number; minute: number; meridiem?: "am" | "pm" }
+    | { type: "countdown-to"; off: true }
     | { type: "unknown"; words: string }
 
 export const PAGES = ["show", "edit", "stage", "draw", "settings", "songs", "scripture", "media", "audio", "overlays", "templates", "calendar"] as const
@@ -237,6 +244,18 @@ function parseWords(t: string): Request {
     if (/^(?:start|stop) (?:recording|streaming)\b/.test(t)) return { type: "unknown", words: t }
     const remembered = t.match(REMEMBERED)
     if (remembered) return { type: "find-song", line: remembered[1] }
+
+    if (/^(?:take|turn|switch) (?:the )?(?:theme|look) off$|^(?:take off|turn off|remove|clear) (?:the )?theme$|^(?:(?:go )?back to |use )?(?:the )?(?:normal|plain|usual|default) (?:theme|look)$|^no theme$/.test(t)) return { type: "theme", off: true }
+    const theme = t.match(/^(?:use|switch to|change to|put on|go to)(?: the| our| a)? (.+?) (?:theme|look)$|^(?:change|set|switch) the (?:theme|look) to (?:the )?(.+)$/)
+    if (theme) return { type: "theme", name: theme[1] || theme[2] }
+    if (/^(?:are we|is everything|is it all|is the service) (?:ready|set)(?: for (?:the )?(?:service|church|sunday))?$|^is anything missing$|^(?:check|run)(?: the)?(?: service)?(?: check)?(?: before)?(?: the service)?$/.test(t) && /ready|missing|check/.test(t)) return { type: "check" }
+    if (/^(?:take|bring) (?:the |that )?(?:message|alert|notice) (?:down|off)$|^(?:clear|remove|hide|take down|take off) (?:the |that )?(?:message|alert|notice)$/.test(t)) return { type: "message", off: true }
+    const message = t.match(/^(?:show|put up|send|display|put) (?:up )?(?:a |an |the |this )?(?:message|alert|notice)(?: that says| saying| to say)? (.+)$/)
+    if (message) return { type: "message", text: message[1] }
+    if (/^(?:stop|end|clear|remove|take down) the (?:service )?count ?down(?: to the service)?$/.test(t) && /service/.test(t)) return { type: "countdown-to", off: true }
+    if (/^take the count ?down (?:down|off)$/.test(t)) return { type: "countdown-to", off: true }
+    const until = normalizeNumberWords(t).match(/^(?:(?:start|set|begin|run|put up|show) (?:a |the )?)?count ?down (?:to|until|till)(?: the)?(?: service)?(?: at)? (\d{1,2})(?:[:. ]?(\d{2}))?(?: ?(a ?m|p ?m))?$/)
+    if (until && Number(until[1]) <= 23 && Number(until[2] || 0) <= 59) return { type: "countdown-to", hour: Number(until[1]), minute: Number(until[2] || 0), ...(until[3] ? { meridiem: until[3].replace(" ", "") as "am" | "pm" } : {}) }
 
     if (/^(?:unlock)(?: the)?(?: screen)?$/.test(t)) return { type: "lock", on: false }
     if (/^(?:lock|hold|freeze)(?: the| that| it)?(?: screen| there)?$/.test(t)) return { type: "lock", on: true }

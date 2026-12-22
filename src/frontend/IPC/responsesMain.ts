@@ -94,6 +94,7 @@ import {
 } from "../stores"
 import { setupCloudSync } from "../utils/cloudSync"
 import { newToast } from "../utils/common"
+import { escapeHtml } from "../utils/escapeHtml"
 import { translateText } from "../utils/language"
 import { startPcoPlanChangeWatcher } from "../utils/pcoPlanSync"
 import { confirmCustom } from "../utils/popup"
@@ -201,6 +202,15 @@ export const mainResponses: MainResponses = {
         }
 
         alertMessage.set(html)
+        activePopup.set("alert")
+    },
+    // settings files that could not be read were reset at startup (electron data/store.ts)
+    [ToMain.SETTINGS_RESET]: (a) => {
+        const notice = translateText("recovery.settings_reset", null, [a.copies.join(", ")])
+        // a popup that is already open is asking something, such as first-time setup after settings.json was reset: it stays
+        if (get(activePopup)) return newToast(notice)
+
+        alertMessage.set(escapeHtml(notice))
         activePopup.set("alert")
     },
     [ToMain.SPELL_CHECK]: (a) => spellcheck.set(a),

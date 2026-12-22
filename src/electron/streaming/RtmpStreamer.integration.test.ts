@@ -1,9 +1,9 @@
-import { execFileSync, spawn } from "child_process"
+import { execFileSync, spawn, spawnSync } from "child_process"
 import fs from "fs"
 import os from "os"
 import path from "path"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { buildEncoderCommand, type EncoderId } from "./encoderProfiles"
+import { buildEncoderCommand, buildInputThreadQueueProbeCommand, refusesInputThreadQueue, type EncoderId } from "./encoderProfiles"
 
 // only encoder resolution is faked; the ffmpeg processes are real
 const mocked = vi.hoisted(() => ({ encoder: "x264" as EncoderId }))
@@ -24,6 +24,9 @@ function hasFfmpeg(): boolean {
         return false
     }
 }
+
+// the installed ffmpeg is asked the way the app asks it, so these tests run on old and new builds alike
+const inputThreadQueue = !refusesInputThreadQueue(spawnSync("ffmpeg", buildInputThreadQueueProbeCommand(), { encoding: "utf8" }).stderr || "")
 
 const WIDTH = 320
 const HEIGHT = 180
@@ -76,7 +79,8 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
             outputHeight: HEIGHT,
             fps: FPS,
             bitrate: 500,
-            enableAudio: false
+            enableAudio: false,
+            inputThreadQueue
         })
 
         const ffmpeg = spawn("ffmpeg", args, { stdio: ["pipe", "pipe", "pipe"] })
@@ -110,7 +114,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
         const outA = path.join(tmpDir, "a.flv")
         const outB = path.join(tmpDir, "b.flv")
 
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [
             { id: "a", url: outA, key: "", enabled: true },
             { id: "b", url: outB, key: "", enabled: true }
         ])
@@ -140,7 +144,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
         const pushes: { outputId: string; states: string[] }[] = []
         setRtmpStatusListener((outputId, destinations) => pushes.push({ outputId, states: Object.values(destinations).map((d) => d.state) }))
 
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [{ id: "a", url: path.join(tmpDir, "listener.flv"), key: "", enabled: true }])
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [{ id: "a", url: path.join(tmpDir, "listener.flv"), key: "", enabled: true }])
 
         const feeding = feed("test-output")
         await vi.waitFor(() => expect(pushes.some((p) => p.states.includes("live"))).toBe(true), { timeout: 10000, interval: 100 })
@@ -159,7 +163,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
         setRtmpNoticeListener((message) => notices.push(message))
 
         const out = path.join(tmpDir, "fallback.flv")
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "vaapi" }, [{ id: "a", url: out, key: "", enabled: true }])
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "vaapi", inputThreadQueue }, [{ id: "a", url: out, key: "", enabled: true }])
 
         const feeding = feed("test-output")
         await new Promise((r) => setTimeout(r, 3600))
@@ -181,7 +185,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
 
     it("reconnects relays when the encoder respawns, so timestamps do not jump backwards", async () => {
         const out = path.join(tmpDir, "respawn.flv")
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [{ id: "a", url: out, key: "", enabled: true }])
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [{ id: "a", url: out, key: "", enabled: true }])
 
         let feeding = feed("test-output")
         await new Promise((r) => setTimeout(r, 2300))
@@ -212,7 +216,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
     }, 20000)
 
     it("drops a frame whose buffer does not match the declared size", async () => {
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [{ id: "a", url: path.join(tmpDir, "mismatch.flv"), key: "", enabled: true }])
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [{ id: "a", url: path.join(tmpDir, "mismatch.flv"), key: "", enabled: true }])
 
         // a truncated buffer would otherwise desync -f rawvideo and shear the broadcast
         RtmpStreamer.updateFrame("test-output", Buffer.alloc(WIDTH * HEIGHT * 4 - 16), { width: WIDTH, height: HEIGHT })
@@ -223,7 +227,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
     it("does not leave a stream running when stopped mid-startup", async () => {
         const out = path.join(tmpDir, "cancelled.flv")
 
-        const starting = RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [{ id: "a", url: out, key: "", enabled: true }])
+        const starting = RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [{ id: "a", url: out, key: "", enabled: true }])
         RtmpStreamer.stop("test-output")
         await starting
 
@@ -233,7 +237,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
     it("applies a destination added while start() was still resolving", async () => {
         const destA = { id: "a", url: path.join(tmpDir, "pending-a.flv"), key: "", enabled: true }
         const destB = { id: "b", url: path.join(tmpDir, "pending-b.flv"), key: "", enabled: true }
-        const config = { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }
+        const config = { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }
 
         const starting = RtmpStreamer.start("test-output", config, [destA])
         // arrives before start() has registered the streamer, so it would be dropped without the pending queue
@@ -251,7 +255,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
         const destA = { id: "a", url: outA, key: "", enabled: true }
         const destB = { id: "b", url: outB, key: "", enabled: true }
 
-        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264" }, [destA, destB])
+        await RtmpStreamer.start("test-output", { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", inputThreadQueue }, [destA, destB])
 
         const feeding = feed("test-output")
         await new Promise((r) => setTimeout(r, 2300))
@@ -269,7 +273,7 @@ describeIfFfmpeg("RTMP pipeline (real ffmpeg)", () => {
     it("restarts the live encoder when the rate control mode changes", async () => {
         const cbrFile = path.join(tmpDir, "cbr.flv")
         const vbrFile = path.join(tmpDir, "vbr.flv")
-        const config = { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", rateControl: "cbr" as const }
+        const config = { width: WIDTH, height: HEIGHT, fps: FPS, bitrate: 500, enableAudio: false, encoder: "x264", rateControl: "cbr" as const, inputThreadQueue }
         const destinations = [{ id: "a", url: cbrFile, key: "", enabled: true }]
 
         await RtmpStreamer.start("test-output", config, destinations)

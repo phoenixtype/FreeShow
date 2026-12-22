@@ -1,8 +1,9 @@
 <script lang="ts">
     import { uid } from "uid"
     import type { AspectRatio, Resolution, Styles } from "../../../../types/Settings"
-    import { activeDrawerTab, activeEdit, activePage, activeStyle, drawerTabsData, outputs, styles, templates } from "../../../stores"
-    import { translateText } from "../../../utils/language"
+    import { activeDrawerTab, activeEdit, activePage, activePopup, activeStyle, drawerTabsData, outputs, styles, templates } from "../../../stores"
+    import { themeById } from "../../../scriptural/serviceThemes"
+import { translateText } from "../../../utils/language"
     import { transitionTypes } from "../../../utils/transitions"
     import { mediaExtensions } from "../../../values/extensions"
     import { mediaFitOptions } from "../../edit/values/boxes"
@@ -10,6 +11,7 @@
     import { history } from "../../helpers/history"
     import { defaultLayers } from "../../helpers/output"
     import { metadataDisplayValues } from "../../helpers/show"
+    import T from "../../helpers/T.svelte"
     import InputRow from "../../input/InputRow.svelte"
     import Title from "../../input/Title.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
@@ -150,6 +152,13 @@
     }
 </script>
 
+<InputRow>
+    <p class="themeLine">{currentStyle.theme ? translateText("looks.on_now").replace("$1", themeById(currentStyle.theme.id)?.name || "") : translateText("looks.none")}</p>
+    <MaterialButton variant="outlined" icon="templates" on:click={() => activePopup.set("service_themes")}>
+        <T id="looks.choose" />
+    </MaterialButton>
+</InputRow>
+
 <MaterialColorInput label="edit.background_color{templateBackground ? ' <span style="color: var(--text);opacity: 0.5;font-weight: normal;font-size: 0.6em;">settings.overrided_value<span>' : ''}" value={currentStyle.background || "#000000"} defaultValue="#000000" on:input={(e) => updateStyle(e, "background")} />
 
 <InputRow arrow={!!(currentStyle.backgroundImage && (currentStyle.clearStyleBackgroundOnText || activeLayers.includes("slide")))}>
@@ -206,3 +215,13 @@
 
 <!-- Overlays -->
 <!-- <Title label="preview.overlays" icon="overlays" /> -->
+
+<style>
+    .themeLine {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        padding: 0 14px;
+        font-weight: 500;
+    }
+</style>

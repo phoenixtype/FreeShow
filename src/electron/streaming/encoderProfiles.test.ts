@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildEncoderCommand, buildRelayCommand, buildTestEncodeCommand, buildVideoFilter, ENCODER_IDS, getProfile, isSupportedOnPlatform, parseAvailableEncoders, type EncoderId } from "./encoderProfiles"
+import { buildEncoderCommand, buildInputThreadQueueProbeCommand, buildRelayCommand, buildTestEncodeCommand, buildVideoFilter, ENCODER_IDS, getProfile, isSupportedOnPlatform, parseAvailableEncoders, refusesInputThreadQueue, type EncoderId } from "./encoderProfiles"
 
 // real `ffmpeg -hide_banner -encoders` excerpts
 const MACOS_SYSTEM_BUILD = `
@@ -29,7 +29,8 @@ const baseOptions = {
     outputHeight: 1080,
     fps: 30,
     bitrate: 4000,
-    enableAudio: true
+    enableAudio: true,
+    inputThreadQueue: true
 }
 
 /** find the value following a flag, e.g. arg(args, "-c:v") */
@@ -122,6 +123,25 @@ describe("buildEncoderCommand", () => {
         expect(muted.some((a) => a.startsWith("anullsrc"))).toBe(true)
     })
 
+    it("sets the thread queue size before both inputs for an ffmpeg that takes it there", () => {
+        const args = buildEncoderCommand({ ...baseOptions, inputThreadQueue: true })
+        const queueFlags = args.flatMap((value, index) => (value === "-thread_queue_size" ? [index] : []))
+        expect(queueFlags).toHaveLength(2)
+        expect(queueFlags[0]).toBeLessThan(args.indexOf("pipe:0"))
+        expect(queueFlags[1]).toBeGreaterThan(args.indexOf("pipe:0"))
+        expect(queueFlags[1]).toBeLessThan(args.indexOf("pipe:3"))
+        expect(arg(args, "-thread_queue_size")).toBe("512")
+    })
+
+    it("leaves the thread queue size out for an ffmpeg that refuses it before an input", () => {
+        const withAudio = buildEncoderCommand({ ...baseOptions, inputThreadQueue: false })
+        const silent = buildEncoderCommand({ ...baseOptions, inputThreadQueue: false, enableAudio: false })
+        expect(withAudio).not.toContain("-thread_queue_size")
+        expect(silent).not.toContain("-thread_queue_size")
+        // nothing else about the inputs changes
+        expect(withAudio).toEqual(buildEncoderCommand({ ...baseOptions, inputThreadQueue: true }).filter((value, index, all) => value !== "-thread_queue_size" && all[index - 1] !== "-thread_queue_size"))
+    })
+
     describe("vaapi", () => {
         const args = buildEncoderCommand({ ...baseOptions, encoderId: "vaapi" })
 
@@ -172,6 +192,30 @@ describe("buildTestEncodeCommand", () => {
 
     it("exercises the same hw device setup the real encode uses", () => {
         expect(buildTestEncodeCommand("vaapi")).toContain("-init_hw_device")
+    })
+})
+
+describe("the input thread queue probe", () => {
+    // stderr of ffmpeg 9.1 (Homebrew) running buildInputThreadQueueProbeCommand()
+    const FFMPEG_9_REFUSAL = `Option thread_queue_size (set the maximum number of queued packets per stream on the muxer) cannot be applied to input url color=black:s=16x16:r=1 -- you are trying to apply an input option to an output file or vice versa. Move this option before the file it belongs to.
+Error parsing options for input file color=black:s=16x16:r=1.
+Error opening input files: Invalid argument`
+
+    it("puts the option before a generated input, so no file or device is needed", () => {
+        const args = buildInputThreadQueueProbeCommand()
+        expect(args.indexOf("-thread_queue_size")).toBeLessThan(args.indexOf("-i"))
+        expect(arg(args, "-f")).toBe("lavfi")
+        expect(args.slice(-3)).toEqual(["-f", "null", "-"])
+    })
+
+    it("reads ffmpeg 9's refusal as unsupported", () => {
+        expect(refusesInputThreadQueue(FFMPEG_9_REFUSAL)).toBe(true)
+    })
+
+    it("does not read an unrelated failure as unsupported", () => {
+        expect(refusesInputThreadQueue("")).toBe(false)
+        expect(refusesInputThreadQueue("Unknown input format: 'lavfi'")).toBe(false)
+        expect(refusesInputThreadQueue("Timed out")).toBe(false)
     })
 })
 

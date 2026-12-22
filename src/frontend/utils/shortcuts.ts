@@ -21,6 +21,7 @@ import { getRecentlyUsedProjects, openProject } from "../components/show/project
 import { importFromClipboard } from "../converters/importHelpers"
 import { addSection } from "../converters/project"
 import { requestMain, sendMain } from "../IPC/main"
+import { pressLogo, toggleBlack } from "../scriptural/screenCovers"
 import { changeSlidesView } from "../show/slides"
 import { activeDrawerTab, activeEdit, activeFocus, activePage, activePopup, activeProject, activeStage, alertMessage, audioChannelsData, contextActive, drawer, editMode, focusedArea, focusMode, guideActive, media, os, outLocked, outputs, playingVideoState, projects, quickSearchActive, refreshEditSlide, selected, showRecentlyUsedProjects, special, spellcheck, styles, timelineRecordingAction, topContextActive } from "../stores"
 import { audioExtensions, imageExtensions, videoExtensions } from "../values/extensions"
@@ -157,7 +158,7 @@ export function keydown(e: KeyboardEvent) {
         if (e.key === "Escape" && !contentDisplayed) return hideDisplay()
 
         // allow custom shortcuts through main display (could be useful in some cases when you need output over the main app)
-        const allowThroughWindow = ["Escape", "ArrowRight", "ArrowLeft", " ", "PageDown", "PageUp", "Home", "End", ".", "F1", "F2", "F3", "F4", "F5"]
+        const allowThroughWindow = ["Escape", "ArrowRight", "ArrowLeft", " ", "PageDown", "PageUp", "Home", "End", ".", "F1", "F2", "F3", "F4", "F5", "F6", "F7"]
         if (allowThroughWindow.includes(e.key)) send(OUTPUT, ["MAIN_SHORTCUT"], { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey })
 
         return
@@ -395,6 +396,17 @@ export const previewShortcuts = {
     F5: () => {
         if (!presentationControllersKeysDisabled()) OutputHelper.advanceOutputs()
         else setOutput("transition", null)
+    },
+    // beside the clear keys; the logo is on F6 in ProPresenter too. On true the preview stops
+    // the key there (preventDefault), so the window does nothing of its own with it
+    F6: () => {
+        pressLogo()
+        return true
+    },
+    F7: (e?: KeyboardEvent) => {
+        // a key held down would flash the screen black and back
+        if (!e?.repeat) toggleBlack()
+        return true
     },
 
     " ": (e: KeyboardEvent) => {

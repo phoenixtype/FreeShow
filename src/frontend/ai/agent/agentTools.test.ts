@@ -59,6 +59,13 @@ vi.mock("./control", () => ({ isHeld: () => false, setAgentMode: vi.fn(() => fal
 vi.mock("./listFromPoints", () => ({}))
 vi.mock("./mediaLibrary", () => ({ mediaList: () => [{ id: "/v/welcome.mp4", name: "welcome", kind: "video" }] }))
 vi.mock("./openPage", () => ({}))
+vi.mock("../../scriptural/applyServiceTheme", () => ({ activeServiceTheme: () => null, applyServiceTheme: vi.fn(), removeServiceTheme: vi.fn() }))
+vi.mock("../../scriptural/screenMessage", () => ({ showScreenMessage: vi.fn(() => ({ ok: true })), clearScreenMessage: vi.fn() }))
+vi.mock("../../scriptural/countdownTo", () => ({ startCountdownTo: vi.fn(() => ({ ok: true, at: "10:30" })), stopCountdown: vi.fn() }))
+const covers = vi.hoisted(() => ({ black: false, logo: true }))
+vi.mock("../../scriptural/screenCovers", () => ({ blackScreen: () => (covers.black = true), isBlackScreen: () => covers.black, showLogo: () => covers.logo }))
+vi.mock("../../scriptural/serviceFacts", () => ({ runServiceCheck: vi.fn(async () => []) }))
+vi.mock("../../utils/language", () => ({ translateText: (key: string) => key }))
 vi.mock("./planItems", () => ({ planItems: () => [{ id: "s1", index: 0, label: "Amazing Grace", type: "show" }], nextPlanItem: () => ({ id: "s1", index: 0, label: "Amazing Grace", type: "show" }), showPlanItem: vi.fn(), removeFromOpenPlan: vi.fn() }))
 vi.mock("./presentPassage", () => ({ presentPassage: vi.fn() }))
 const manager = vi.hoisted(() => ({ showReference: vi.fn(), showSong: vi.fn() }))
@@ -371,16 +378,18 @@ describe("true black and the logo", () => {
         overlays.set({})
     })
 
-    it("covers the screen in black, over whatever the style shows", async () => {
+    // what black and the logo do on the screen is tested where they live: scriptural/screenCovers.test.ts
+    it("says black is up only once the screen shows it", async () => {
+        covers.black = false
         expect((await runAgentTool("control_screen", { command: "black" })).ok).toBe(true)
-        expect(screen.out.slide.tempItems[0].style).toContain("background-color: #000000")
-        expect(screen.out.slide.tempItems[0].style).toContain("width:1920px")
-        // the picture behind stays, for when the black comes off
+        expect(covers.black).toBe(true)
         expect(clearAll).not.toHaveBeenCalled()
-        expect(clearOverlays).toHaveBeenCalled()
     })
-    it("puts up the logo overlay, or says there is none", async () => {
+    it("puts up the logo, or says there is none, and leaves a locked screen alone", async () => {
+        covers.logo = false
         expect((await runAgentTool("control_screen", { command: "logo" })).error).toMatch(/no logo/i)
+        covers.logo = true
+        expect((await runAgentTool("control_screen", { command: "logo" })).ok).toBe(true)
         outLocked.set(true)
         expect((await runAgentTool("control_screen", { command: "black" })).ok).toBe(false)
     })

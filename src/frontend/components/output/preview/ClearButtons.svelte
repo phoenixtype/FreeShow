@@ -1,7 +1,10 @@
 <script lang="ts">
     import { createEventDispatcher } from "svelte"
     import { clearAudio } from "../../../audio/audioFading"
-    import { activeTimers, dictionary, isFadingOut, isTimelinePlaying, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction } from "../../../stores"
+    import { screenCountdown } from "../../../scriptural/countdownTo"
+    import { isBlackScreen, pressLogo, toggleBlack } from "../../../scriptural/screenCovers"
+    import { screenMessage } from "../../../scriptural/screenMessage"
+    import { activePopup, activeTimers, dictionary, isFadingOut, isTimelinePlaying, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { presentationControllersKeysDisabled } from "../../../utils/shortcuts"
     import Icon from "../../helpers/Icon.svelte"
@@ -88,6 +91,8 @@
 
     $: sceneCleared = isOutCleared("scene", $outputs)
 
+    $: black = isBlackScreen($outputs)
+
     // audio fade out
     let audioIcon = "audio"
     $: if ($isFadingOut) startAudioIcon()
@@ -110,6 +115,22 @@
         }, 400)
     }
 </script>
+
+<!-- outside the clear buttons, which hide when nothing is up: these are for an empty screen too -->
+<span class="group cover">
+    <MaterialButton variant={black ? "contained" : "text"} style="padding: 0.3em 0.6em;flex-direction: column;gap: 2px;" disabled={$outLocked} title="operator.black [F7]" on:click={toggleBlack}>
+        <Icon id="screen" size={1.2} white />
+        <span class="caption"><T id="operator.black" /></span>
+    </MaterialButton>
+    <MaterialButton style="padding: 0.3em 0.6em;flex-direction: column;gap: 2px;" disabled={$outLocked} title="operator.logo [F6]" on:click={pressLogo}>
+        <Icon id="star" size={1.2} white />
+        <span class="caption"><T id="operator.logo" /></span>
+    </MaterialButton>
+    <MaterialButton variant={$screenMessage || $screenCountdown ? "contained" : "text"} style="padding: 0.3em 0.6em;flex-direction: column;gap: 2px;" disabled={$outLocked} title="operator.message_title" on:click={() => activePopup.set("screen_message")}>
+        <Icon id="message" size={1.2} white />
+        <span class="caption"><T id="operator.message" /></span>
+    </MaterialButton>
+</span>
 
 <!-- nothing is up and nothing can come back: there is nothing to clear -->
 <div class="clear" class:empty={allCleared && audioCleared && !$outputCache} data-title={translateText("guide_description.output_clear", $dictionary)}>
@@ -234,6 +255,15 @@
 
     .clear.empty {
         display: none;
+    }
+
+    .cover + .clear {
+        border-top: 1px solid var(--primary-lighter);
+    }
+    /* on: filled with the app's accent, never black, with ink that reads on it in both themes */
+    .group.cover :global(button.contained) {
+        background: var(--accent) !important;
+        color: color-mix(in srgb, var(--accent) 15%, black) !important;
     }
 
     .faded {

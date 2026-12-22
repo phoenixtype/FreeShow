@@ -4,7 +4,7 @@ import fs from "fs"
 import path from "path"
 import { promisify } from "util"
 import { config } from "../data/store"
-import { buildTestEncodeCommand, ENCODER_PROFILES, isSupportedOnPlatform, parseAvailableEncoders, type EncoderId } from "./encoderProfiles"
+import { buildInputThreadQueueProbeCommand, buildTestEncodeCommand, ENCODER_PROFILES, isSupportedOnPlatform, parseAvailableEncoders, refusesInputThreadQueue, type EncoderId } from "./encoderProfiles"
 import { resolveFfmpegPath } from "./ffmpegManager"
 
 const execFileAsync = promisify(execFile)
@@ -156,6 +156,27 @@ export async function detectEncoders(force = false): Promise<EncoderDetection> {
     } finally {
         inFlight = null
     }
+}
+
+// the probe starts a process, so each ffmpeg binary is asked once while the app runs
+const inputThreadQueueProbes = new Map<string, Promise<boolean>>()
+
+/** Whether this ffmpeg takes -thread_queue_size before an input. Only its own refusal counts as no: any other failure keeps the option, as before. */
+export function supportsInputThreadQueue(ffmpegPath: string): Promise<boolean> {
+    const key = cacheKey(ffmpegPath)
+    let answer = inputThreadQueueProbes.get(key)
+    if (!answer) {
+        answer = execFileAsync(ffmpegPath, buildInputThreadQueueProbeCommand(), { timeout: TEST_ENCODE_TIMEOUT_MS, windowsHide: true }).then(
+            () => true,
+            (err) => {
+                const refused = refusesInputThreadQueue(String(err?.stderr || ""))
+                if (refused) console.info("[encoderDetection] This FFmpeg only takes -thread_queue_size for outputs; streaming without it")
+                return !refused
+            }
+        )
+        inputThreadQueueProbes.set(key, answer)
+    }
+    return answer
 }
 
 // pushed from the renderer on startup and whenever it changes

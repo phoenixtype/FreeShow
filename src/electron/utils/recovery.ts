@@ -29,3 +29,32 @@ export function recoverWindow(contents: WebContents, report: (message: string) =
         }, 500)
     })
 }
+
+const FROZEN_MS = 10 * 1000
+
+/**
+ * A frozen page is still alive, so recoverWindow never hears of it and the screen keeps its last picture.
+ * One that stays frozen is ended here, which recoverWindow answers by loading it again, within its limit.
+ * For the windows that draw a screen only: the operator's window can be busy this long with an import.
+ */
+export function recoverFrozenWindow(contents: WebContents, report: (message: string) => void) {
+    let frozenTimer: NodeJS.Timeout | null = null
+    const stopWaiting = () => {
+        if (frozenTimer) clearTimeout(frozenTimer)
+        frozenTimer = null
+    }
+
+    contents.on("unresponsive", () => {
+        if (frozenTimer) return
+        frozenTimer = setTimeout(() => {
+            frozenTimer = null
+            if (contents.isDestroyed()) return
+            report("A screen window stopped responding, ending it so it is loaded again")
+            contents.forcefullyCrashRenderer()
+        }, FROZEN_MS)
+    })
+    contents.on("responsive", stopWaiting)
+    // every reload here follows the page ending (recoverWindow): the wait belonged to the page that is gone
+    contents.on("render-process-gone", stopWaiting)
+    contents.on("destroyed", stopWaiting)
+}

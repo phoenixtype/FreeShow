@@ -21,6 +21,7 @@ export enum ToMain {
     RTMP_STATUS = "RTMP_STATUS",
     ICECAST_STATUS = "ICECAST_STATUS",
     GPU_HEALTH = "GPU_HEALTH",
+    SETTINGS_RESET = "SETTINGS_RESET",
     // AI
     AI_STATUS = "AI_STATUS",
     AI_TRANSCRIPT = "AI_TRANSCRIPT",
@@ -63,6 +64,8 @@ export interface ToMainSendPayloads {
     [ToMain.RTMP_STATUS]: { outputId: string; destinations: RtmpStatus }
     [ToMain.ICECAST_STATUS]: { connected: boolean; connecting?: boolean; error?: string }
     [ToMain.GPU_HEALTH]: { issue: "compositing" | "video-decode"; platform: string; vendorName: string; vaDriverMissing: boolean; packages: string[]; permissionDenied?: boolean }
+    /** settings files that could not be read at startup were reset; copies holds the path each damaged file was moved to */
+    [ToMain.SETTINGS_RESET]: { copies: string[] }
     // Unified provider callbacks
     [ToMain.PROVIDER_CONNECT]: { providerId: ContentProviderId; success: boolean; isFirstConnection?: boolean }
     [ToMain.PROVIDER_PROJECTS]: { providerId: ContentProviderId; categoryName: string; shows: any; projects: any; pcoPlans?: { planId: string; serviceTypeId: string; name: string; date: string; updatedAt?: string; itemsCount?: number }[] }

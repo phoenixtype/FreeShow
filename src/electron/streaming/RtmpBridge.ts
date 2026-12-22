@@ -2,7 +2,7 @@ import { execFile } from "child_process"
 import { SenderCapture } from "../capture/SenderCapture"
 import type { RtmpDestination, RtmpStatus } from "../../types/Output"
 import { NdiSender } from "../ndi/NdiSender"
-import { resolveEncoder } from "./encoderDetection"
+import { resolveEncoder, supportsInputThreadQueue } from "./encoderDetection"
 import { resolveFfmpegPath } from "./ffmpegManager"
 import type { EncoderId } from "./encoderProfiles"
 import type { StreamConfig } from "./RtmpStreamer"
@@ -80,8 +80,9 @@ export class RtmpBridge {
             return
         }
         const encoderId: EncoderId = await resolveEncoder(config.encoder)
+        const inputThreadQueue = await supportsInputThreadQueue(ffmpegPath)
         if (!this.running.has(outputId)) return // stopped while resolving
-        worker.postMessage({ type: "rtmpUpdate", outputId, config, destinations, ffmpegPath: await this.absolutePath(ffmpegPath), encoderId })
+        worker.postMessage({ type: "rtmpUpdate", outputId, config: { ...config, inputThreadQueue }, destinations, ffmpegPath: await this.absolutePath(ffmpegPath), encoderId })
     }
 
     // the worker spawns with an absolute path: resolve a bare "ffmpeg" from main's PATH

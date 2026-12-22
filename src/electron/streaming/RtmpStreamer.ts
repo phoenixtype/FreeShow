@@ -114,6 +114,8 @@ export interface StreamConfig {
     enableAudio: boolean
     /** "auto", an explicit encoder id, or undefined */
     encoder?: string
+    /** false once RtmpBridge found that this ffmpeg refuses -thread_queue_size before an input; it rides here because the capture worker hands the config over whole */
+    inputThreadQueue?: boolean
 }
 
 export class RtmpStreamer {
@@ -275,7 +277,8 @@ export class RtmpStreamer {
             rateControl: config.rateControl,
             enableAudio: config.enableAudio,
             sampleRate: streamer.sampleRate || SAMPLE_RATE,
-            inputPixelFormat: streamer.inputPixFmt || "bgra"
+            inputPixelFormat: streamer.inputPixFmt || "bgra",
+            inputThreadQueue: config.inputThreadQueue !== false
         })
 
         const scaling = inputSize.width !== config.width || inputSize.height !== config.height
@@ -338,7 +341,7 @@ export class RtmpStreamer {
                     if (!stdin || stdin.destroyed || !streamer.lastFrame || isWriting) return
 
                     // Hold video until audio arrives
-                    if (config.enableAudio && !streamer.hasReceivedFirstAudio && (Date.now() - streamer.encoderStartedAt < 1000)) return
+                    if (config.enableAudio && !streamer.hasReceivedFirstAudio && Date.now() - streamer.encoderStartedAt < 1000) return
 
                     // Never write if stdin has ANY unsent data (>0 bytes queued).
                     // This guarantees VideoPipe Queued NEVER hits 8100 KB at startup!

@@ -6,6 +6,8 @@ import { MIN_DB } from "../audio/dBUtils"
 import { runAction } from "../components/actions/actions"
 import { getDynamicValue } from "../components/edit/scripts/itemHelpers"
 import { clone } from "../components/helpers/array"
+import { getFileName } from "../components/helpers/media"
+import { missingMediaNotice } from "../components/output/layers/missingMedia"
 import { receiveMainGlobal } from "../IPC/main"
 import {
     actions,
@@ -69,7 +71,7 @@ import {
 } from "../stores"
 import { newToast } from "./common"
 import { syncDrive } from "./drive"
-import { setLanguage } from "./language"
+import { setLanguage, translateText } from "./language"
 import { sendInitialOutputData } from "./listeners"
 import { receive, send } from "./request"
 import { closeApp, save } from "./save"
@@ -103,6 +105,8 @@ export function remoteListen() {
 }
 
 // OUTPUT
+
+const toldMissingMedia = new Set<string>()
 
 const receiveOUTPUTasMAIN: any = {
     RENDER_GROUPS: (a: any) => renderGroups.set(a || {}),
@@ -170,6 +174,11 @@ const receiveOUTPUTasMAIN: any = {
         const chData = (get(audioChannelsData) || {})[data.deviceId]
         const value = Math.round(chData?.dB ?? MIN_DB)
         send(OUTPUT, ["REQUEST_VOLUME"], { deviceId: data.deviceId, value })
+    },
+    MAIN_MEDIA_MISSING: (data: { path: string }) => {
+        const notice = missingMediaNotice(data?.path || "", toldMissingMedia)
+        // an online address ends in its query, which is not part of the name
+        if (notice) newToast(translateText(notice, null, [getFileName(data.path).split("?")[0]]))
     }
 }
 

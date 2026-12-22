@@ -12,7 +12,7 @@ import { receiveBM } from "./blackmagic/bmdTalk"
 import { cloudConnect } from "./cloud/cloud"
 import { startExport } from "./data/export"
 import { cleanupProtectedCache, registerProtectedProtocol } from "./data/protected"
-import { config, setupStores } from "./data/store"
+import { config, reportDamagedStores, setupStores } from "./data/store"
 import { receiveMain, sendMain, sendToMain } from "./IPC/main"
 import { createLog, logError, openURL } from "./IPC/responsesMain"
 import { receiveNDI } from "./ndi/talk"
@@ -267,6 +267,8 @@ function mainWindowLoaded() {
 
     mainWindow?.show()
     loadingWindow?.close()
+
+    reportDamagedStores()
 
     if (RECORD_STARTUP_TIME) console.timeEnd("Full startup")
 }

@@ -3,7 +3,7 @@
     import { openLiveCopilot } from "../../ai/liveCopilot"
     import { addStarterHymns } from "../../converters/starterSongs"
     import { STARTER_HYMNS } from "../../converters/starterSongs.data"
-    import { activePopup, activeProject, ai, dictionary, outputs, popupData, projects, projectView, quickSearchActive, scriptures, shows, showRecentlyUsedProjects, special, version } from "../../stores"
+    import { activePopup, activeProject, ai, dictionary, outputs, popupData, projects, projectView, quickSearchActive, scriptures, shows, showRecentlyUsedProjects, special, styles, version } from "../../stores"
     import { history } from "../helpers/history"
     import Icon from "../helpers/Icon.svelte"
     import T from "../helpers/T.svelte"
@@ -43,7 +43,7 @@
         return finalText.replaceAll("\n", "<br>").replace(/\s+/g, " ").trim()
     }
 
-    // GET READY: the five things a church does once, each ticked off from what
+    // GET READY: the six things a church does once, each ticked off from what
     // the app already holds; the list steps aside when all are done or hidden
     const HIDE_KEY = "home-get-ready-hidden"
     let hidden = localStorage.getItem(HIDE_KEY) === "1"
@@ -68,6 +68,7 @@
             }
         },
         { label: translateText("account.ready_plan", $dictionary), hint: translateText("account.ready_plan_hint", $dictionary), done: Object.entries($projects).some(([id, p]) => id !== "default" && p?.shows?.length), open: createProject },
+        { label: translateText("account.ready_theme", $dictionary), hint: translateText("account.ready_theme_hint", $dictionary), done: Object.values($styles).some((a) => !!a?.theme), open: () => activePopup.set("service_themes") },
         { label: translateText("account.ready_copilot", $dictionary), hint: translateText("account.ready_copilot_hint", $dictionary), done: !!($ai.enabled && $ai.stt?.micDeviceId), open: openLiveCopilot }
     ]
     $: showSteps = !hidden && steps.some((s) => !s.done)
@@ -131,6 +132,12 @@
     <span style="padding-top: 14px" class="buttons">
         <MaterialButton icon="search" title="main.quick_search" on:click={() => quickSearchActive.set(true)}>
             <T id="main.quick_search" />
+        </MaterialButton>
+        <MaterialButton icon="templates" on:click={() => activePopup.set("service_themes")}>
+            <T id="looks.title" />
+        </MaterialButton>
+        <MaterialButton icon="check" on:click={() => activePopup.set("service_check")}>
+            <T id="ready.check" />
         </MaterialButton>
         <MaterialButton icon="project" title="tooltip.project" on:click={createProject}>
             <T id="new.project" />

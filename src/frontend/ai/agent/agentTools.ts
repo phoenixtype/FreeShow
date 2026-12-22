@@ -35,6 +35,8 @@ import { isHeld, setAgentMode } from "./control"
 import { listFromPoints } from "./listFromPoints"
 import { passageShow } from "./planPassage"
 import { liveTools } from "./liveTools"
+import { serviceTools } from "./serviceTools"
+import { blackScreen, isBlackScreen, showLogo } from "../../scriptural/screenCovers"
 import { mediaList } from "./mediaLibrary"
 import { openPage } from "./openPage"
 import { nextPlanItem, planItems, removeFromOpenPlan, showPlanItem } from "./planItems"
@@ -170,22 +172,6 @@ export function openVersion(name: string): string {
     const { id, label } = bibleNamed(name)
     setActiveScripture(id)
     return label
-}
-
-/** the church's own: an overlay named for it, else a picture */
-async function showLogo() {
-    const overlay = matchTitle(
-        "logo",
-        Object.entries(get(overlays)).map(([id, item]) => ({ id, name: item?.name || "" }))
-    )
-    if (overlay) {
-        if (!liveOut()?.overlays?.includes(overlay.id)) setOutput("overlays", overlay.id, true)
-        return confirm(() => !!liveOut()?.overlays?.includes(overlay.id), NOT_ON_SCREEN)
-    }
-    const picture = matchTitle("logo", mediaList())
-    if (!picture) throw new ToolError("There is no logo yet. Make an overlay or add a picture with Logo in its name.")
-    playMedia({ path: picture.id })
-    return confirm(() => liveOut()?.background?.path === picture.id || liveOut()?.slide?.id === picture.id, NOT_ON_SCREEN)
 }
 
 /** the new version's name; what is on screen changes with it */
@@ -445,14 +431,12 @@ export const agentTools: AgentTool[] = [
             else if (command === "clear_overlays") clearOverlays()
             else if (command === "clear_all") clearAll(true)
             else if (command === "black") {
-                // the black covers the background, which stays under it for when the black comes off;
-                // overlays sit above, so they go
-                clearOverlays()
-                const { width, height } = getOutputResolution(getFirstActiveOutput()?.id || "", get(outputs), true, "", get(styles))
-                // a box of its own, so no style background or colour shows through
-                setOutput("slide", { id: "tempText", name: "Black screen", tempItems: [{ type: "text", style: `left:0px;top:0px;width:${width}px;height:${height}px;background-color: #000000;`, lines: [{ align: "", text: [{ value: "", style: "" }] }] }] })
-                await confirm(() => liveOut()?.slide?.id === "tempText", NOT_ON_SCREEN)
-            } else if (command === "logo") await showLogo()
+                blackScreen()
+                await confirm(isBlackScreen, NOT_ON_SCREEN)
+            } else if (command === "logo") {
+                if (!showLogo()) throw new ToolError("There is no logo yet. Make an overlay or add a picture with Logo in its name.")
+                await settle(300)
+            }
             else if (command === "restore") restoreOutput()
             else if (command === "screen_on" || command === "screen_off") toggleOutputs(null, { state: command === "screen_on" })
             else throw new ToolError(`Unknown command "${command}".`)
@@ -686,6 +670,7 @@ export const agentTools: AgentTool[] = [
         }
     },
     ...liveTools,
+    ...serviceTools,
     {
         name: "show_media",
         description: "Show a media file by path.",

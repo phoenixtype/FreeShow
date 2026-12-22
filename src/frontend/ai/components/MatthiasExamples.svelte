@@ -14,10 +14,10 @@
         { icon: "scripture", name: "matthias.group_scripture", say: ["John three sixteen", "Next verse", "Read that in the NLT", "Add Psalm 23 to the plan"] },
         { icon: "search", name: "matthias.group_find", say: ["Find the verse about being anxious", "Another one"] },
         { icon: "song", name: "matthias.group_songs", say: ["Sing Amazing Grace", "Back to the chorus", "Find the song that says how sweet the sound"] },
-        { icon: "project", name: "matthias.group_service", say: ["Start the service", "Next item", "What's next?", "Pause the video", "Start the offering timer", "Volume up"] },
+        { icon: "project", name: "matthias.group_service", say: ["Are we ready?", "Start a countdown to ten thirty", "Start the service", "Next item", "What's next?", "Pause the video", "Start the offering timer", "Volume up"] },
         { icon: "paint", name: "matthias.group_draw", say: ["Draw what the preacher is describing", "Draw a cross", "Clean up the drawing", "Clear the drawing"] },
         { icon: "list", name: "matthias.group_lists", say: ["List the main points", "Make a list from this message"] },
-        { icon: "slide", name: "matthias.group_screen", say: ["Clear the screen", "True black", "Show the logo", "Bring it back", "Take over", "Stand down"] }
+        { icon: "slide", name: "matthias.group_screen", say: ["Use the Christmas theme", "Clear the screen", "True black", "Show the logo", "Bring it back", "Take over", "Stand down"] }
     ]
 </script>
 

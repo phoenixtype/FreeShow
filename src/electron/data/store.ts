@@ -3,7 +3,7 @@
 // https://www.npmjs.com/package/electron-store
 
 import Store from "electron-store"
-import { mkdirSync, statSync } from "fs"
+import { mkdirSync, renameSync, statSync } from "fs"
 import path from "path"
 import type { Event } from "../../types/Calendar"
 import type { History } from "../../types/History"
@@ -65,7 +65,7 @@ export async function setupStores() {
 }
 
 // Check that files are parsed properly!
-function checkStores(dataPath: string) {
+export function checkStores(dataPath: string) {
     // remove any leftover .tmp files that could cause permission issues
     try {
         if (doesPathExist(dataPath)) {
@@ -100,10 +100,35 @@ function checkStores(dataPath: string) {
             JSON.parse(jsonData)
         } catch (err) {
             console.error("Could not read the " + fileName + ".json settings file, probably wrong JSON format!", err)
-            // auto delete files that can't be parsed!
-            deleteFile(filePath)
+            // a store cannot open over a file it cannot parse, so the file is moved out of its way
+            setAsideDamagedStore(filePath)
         }
     })
+}
+
+// copies of damaged store files, held until the operator's window has loaded and can be told
+const damagedStoreCopies: string[] = []
+
+/** Moves a store file that cannot be parsed to <name>.corrupt-<time> beside it, so what was in it is not lost. */
+function setAsideDamagedStore(filePath: string) {
+    const time = new Date().toISOString().replace(/[:.]/g, "-")
+    let copyPath = `${filePath}.corrupt-${time}`
+    // an earlier copy is never replaced
+    for (let attempt = 2; doesPathExist(copyPath); attempt++) copyPath = `${filePath}.corrupt-${time}-${attempt}`
+
+    try {
+        renameSync(filePath, copyPath)
+        damagedStoreCopies.push(copyPath)
+    } catch (err) {
+        console.error("Could not keep a copy of " + filePath + ", so it is deleted for the app to start:", err)
+        deleteFile(filePath)
+    }
+}
+
+/** Tells the operator which damaged settings were reset and where the copies are. Only once: the list is emptied. */
+export function reportDamagedStores() {
+    if (!damagedStoreCopies.length) return
+    sendToMain(ToMain.SETTINGS_RESET, { copies: damagedStoreCopies.splice(0) })
 }
 
 export const _store: { [key in keyof typeof storeFilesData]?: Store<any> } = {}

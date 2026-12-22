@@ -8,6 +8,8 @@ export class Output {
     captureWindow?: BrowserWindow
     osr?: boolean // captured via offscreen paint events instead of the capturePage poll
     invisible?: boolean
+    // hidden because its screen was unplugged; shown again when the screen is back, unless the operator switches it first
+    hiddenForUnplug?: boolean
     boundsLocked?: boolean
     screen?: string | null
     intendedBounds?: Rectangle

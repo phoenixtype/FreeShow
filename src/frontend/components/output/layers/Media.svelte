@@ -1,10 +1,13 @@
 <script lang="ts">
+    import { OUTPUT } from "../../../../types/Channels"
     import type { MediaStyle } from "../../../../types/Main"
     import type { OutBackground } from "../../../../types/Show"
-    import { downloadOnlineMedia, getExtension, getMediaType } from "../../helpers/media"
+    import { send } from "../../../utils/request"
+    import { downloadOnlineMedia, getExtension, getMediaType, locateMediaFile } from "../../helpers/media"
     import Image from "../../media/Image.svelte"
     import Video from "../../media/Video.svelte"
     import MediaLayerSlot from "./MediaLayerSlot.svelte"
+    import { recoverUnloadedMedia } from "./missingMedia"
 
     export let outputId: string = ""
     export let path: string
@@ -50,7 +53,12 @@
     function reload() {
         const croppingActive = mediaStyle.cropping?.bottom || mediaStyle.cropping?.left || mediaStyle.cropping?.top || mediaStyle.cropping?.right
         if (croppingActive) return
-        if (retryCount > 4) useAlternative = true
+        if (retryCount > 4) {
+            // an image with a second path has that one left to try before it counts as gone
+            const alternativeUntried = type === "image" && !!path2 && !useAlternative
+            useAlternative = true
+            if (!alternativeUntried) giveUp()
+        }
         if (retryCount > 4 || timeout) return
 
         timeout = setTimeout(
@@ -61,6 +69,19 @@
             },
             (retryCount + 1) * 200
         )
+    }
+
+    // every retry failed: look for the file elsewhere once; the operator's window is told when it is gone,
+    // as this window may be the screen itself and cannot show a notice
+    let gaveUpOnPath = ""
+    async function giveUp() {
+        if (gaveUpOnPath === path) return
+        gaveUpOnPath = path
+
+        const foundPath = await recoverUnloadedMedia(path, locateMediaFile, (missingPath) => send(OUTPUT, ["MAIN_MEDIA_MISSING"], { path: missingPath }))
+        if (!foundPath || gaveUpOnPath !== path) return
+        useAlternative = false
+        path = foundPath
     }
 </script>
 

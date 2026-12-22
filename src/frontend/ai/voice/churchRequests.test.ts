@@ -74,6 +74,10 @@ const SAID: Record<string, string[]> = {
         "put up Morning Hill but not the chorus",
         "show me what the preacher said last week because I missed it"
     ],
+    theme: ["use the Christmas theme", "switch to the Easter theme", "change the theme to New Year", "put on the worship theme", "set the theme to sermon", "use the summer look", "take the theme off", "back to the normal look", "remove the theme"],
+    check: ["are we ready", "check the service", "is everything ready", "is anything missing", "are we ready for the service", "check before the service", "run the service check"],
+    message: ["show a message a parent is needed in the nursery", "put up a message that says please move your car", "put up an alert car lights on", "take the message down", "clear the message", "remove the alert"],
+    "countdown-to": ["start a countdown to ten thirty", "count down to the service at nine", "start a countdown to 10:30", "set a countdown until 6 pm", "countdown to 11 15 am", "stop the service countdown", "take the countdown down"],
     "remove-from-plan": ["remove Amazing Grace from the plan", "take Way Maker out of the service", "delete the song Holy Forever from today's plan", "drop Morning Hill off the plan"]
 }
 
@@ -97,6 +101,21 @@ it("a Bible named with a passage is taken apart from it", () => {
     expect(shown("read Psalm 23 in the King James version")).toEqual({ type: "show", what: "psalm 23", version: "king james" })
     expect(shown("show first corinthians thirteen verse four in the new living translation")).toMatchObject({ what: "first corinthians thirteen verse four", version: "new living" })
     expect(shown("show Christ in the message")).toEqual({ type: "show", what: "christ in the message" })
+})
+
+it("a theme, a message and a clock time are understood in full", () => {
+    const said = (words: string) => parseRequests(words)[0]
+    expect(said("use the Christmas theme")).toEqual({ type: "theme", name: "christmas" })
+    expect(said("take the theme off")).toEqual({ type: "theme", off: true })
+    expect(said("use the NLT")).toEqual({ type: "version", name: "nlt" })
+    expect(said("put up a message that says please move your car")).toEqual({ type: "message", text: "please move your car" })
+    expect(said("take the message down")).toEqual({ type: "message", off: true })
+    expect(said("start a countdown to ten thirty")).toEqual({ type: "countdown-to", hour: 10, minute: 30 })
+    expect(said("set a countdown until 6 pm")).toEqual({ type: "countdown-to", hour: 6, minute: 0, meridiem: "pm" })
+    expect(said("count down to the service at nine")).toEqual({ type: "countdown-to", hour: 9, minute: 0 })
+    expect(said("stop the service countdown")).toEqual({ type: "countdown-to", off: true })
+    // a length of time is still the speaker's countdown
+    expect(said("start a five minute countdown")).toMatchObject({ type: "countdown", seconds: 300 })
 })
 
 it("several in one breath", () => {

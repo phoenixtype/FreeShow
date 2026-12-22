@@ -50,6 +50,10 @@ The server is off until turned on, answers only this computer, and needs the tok
 | `control_stream` | Start or stop the live stream. | Asks first |
 | `control_video` | Play, pause or restart the video on screen, or skip forward or back in it. |  |
 | `control_timer` | Start, pause or stop one of the church's timers by name, or stop them all. |  |
+| `set_theme` | Put a theme on the screen: the background, the song words and the scripture words set together for a season or a kind of meeting (Christmas, Easter, New Year, Worship, Sermon, Summer and more). |  |
+| `show_message` | Put a short message on the screen over whatever is showing, such as a call for a parent to the nursery or a car to be moved. |  |
+| `countdown_to` | Put a countdown on the screen to a time on the clock, such as the start of the service at 10:30. |  |
+| `check_service` | Check that everything is ready before the service: the room's screen is connected, the plan's songs and files are all here, a Bible is saved for use without the internet, the computer is plugged in. | Only reads |
 | `get_screen_image` | A picture of what a screen shows right now. | Only reads |
 | `add_media` | Add a picture, video, sound, PDF or slide deck to the media folder, from a web address or a file on this computer. | Asks first |
 

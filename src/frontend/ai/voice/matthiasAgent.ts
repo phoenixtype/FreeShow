@@ -30,7 +30,7 @@ export const matthiasSteps = writable<{ tool: string; ok: boolean }[]>([])
 /** the one conversation with Matthias, spoken and typed */
 export const MATTHIAS_CHAT = "default"
 const ASKED_TO_LEAD = 'Press "Turn on" in the Matthias panel to let me lead the screen'
-const HELP = 'You can ask for a passage ("John 3:16"), a song, "next verse", "back to the chorus", "read that in the NLT", "start the service", "next item", "add Amazing Grace to the plan", "clear the screen", "draw a cross", "bring it back", or "take over".'
+const HELP = 'You can ask for a passage ("John 3:16"), a song, "next verse", "back to the chorus", "read that in the NLT", "start the service", "next item", "add Amazing Grace to the plan", "clear the screen", "use the Christmas theme", "are we ready", "start a countdown to ten thirty", "draw a cross", "bring it back", or "take over".'
 
 const SHOWN_MS = 6000
 let statusTimer: ReturnType<typeof setTimeout> | null = null
@@ -238,6 +238,11 @@ export class Matthias {
                 if (request.command === "stop_all") return "All timers stopped"
                 return `${request.name} timer ${request.command === "start" ? "started" : request.command === "pause" ? "paused" : "stopped"}`
             }
+            case "check": {
+                const { ready, fix, good_to_know: notes } = await this.tool("check_service", {})
+                if (ready) return notes.length ? `Ready. ${notes[0]}` : "Everything is ready"
+                return fix.length === 1 ? fix[0] : `${fix.length} things to fix: ${fix.join(" ")}`
+            }
             case "unknown":
                 return this.think(asked)
         }
@@ -254,6 +259,32 @@ export class Matthias {
             case "clear":
                 AiManager.clearScreen(request.all)
                 return "Cleared"
+            case "theme": {
+                if ("off" in request) {
+                    await this.tool("set_theme", { off: true })
+                    return "The theme is off"
+                }
+                const { theme, note } = await this.tool("set_theme", { theme: request.name })
+                return note ? `${theme} theme. ${note}` : `${theme} theme`
+            }
+            case "message": {
+                if ("off" in request) {
+                    await this.tool("show_message", { off: true })
+                    return "The message is down"
+                }
+                // words on the screen from a name said in passing would be a guess
+                if (!asked.certain) throw new ToolError(`To put a message up, say "Hey ${NAME}, show a message" and the words, or type it`)
+                await this.tool("show_message", { text: request.text })
+                return "The message is up for 30 seconds"
+            }
+            case "countdown-to": {
+                if ("off" in request) {
+                    await this.tool("countdown_to", { off: true })
+                    return "The countdown is down"
+                }
+                const { countdown_to: at } = await this.tool("countdown_to", { hour: request.hour, minute: request.minute, ...(request.meridiem ? { meridiem: request.meridiem } : {}) })
+                return `Counting down to ${at}`
+            }
             case "black":
                 // as the copilot's own change, so "bring it back" takes the black off again
                 await AiManager.asOwnChange("", () => this.tool("control_screen", { command: "black" }))

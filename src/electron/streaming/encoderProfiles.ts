@@ -133,6 +133,8 @@ export interface EncoderCommandOptions {
     sampleRate?: number
     /** pixel format of the raw frames on stdin (default bgra) */
     inputPixelFormat?: "bgra" | "yuv420p"
+    /** whether this ffmpeg takes -thread_queue_size before an input; ffmpeg 9 only takes it for outputs and exits */
+    inputThreadQueue: boolean
 }
 
 /** Full arg list for the encoder process: raw video + PCM in, flv out on stdout. */
@@ -144,16 +146,17 @@ export function buildEncoderCommand(opts: EncoderCommandOptions): string[] {
     const scaleTo = needsScale ? { width: opts.outputWidth, height: opts.outputHeight } : undefined
 
     const args: string[] = ["-hide_banner", "-loglevel", "warning"]
+    const inputThreadQueue = opts.inputThreadQueue ? ["-thread_queue_size", "512"] : []
 
     if (profile.preInput) args.push(...profile.preInput)
 
     // VIDEO INPUT PIPE
-    args.push("-thread_queue_size", "512", "-use_wallclock_as_timestamps", "1", "-fflags", "+nobuffer", "-f", "rawvideo", "-pixel_format", opts.inputPixelFormat || "bgra", "-video_size", `${opts.inputWidth}x${opts.inputHeight}`, "-framerate", `${opts.fps}`, "-i", "pipe:0")
+    args.push(...inputThreadQueue, "-use_wallclock_as_timestamps", "1", "-fflags", "+nobuffer", "-f", "rawvideo", "-pixel_format", opts.inputPixelFormat || "bgra", "-video_size", `${opts.inputWidth}x${opts.inputHeight}`, "-framerate", `${opts.fps}`, "-i", "pipe:0")
 
     if (opts.enableAudio) {
         const ar = opts.sampleRate || SAMPLE_RATE
         // AUDIO INPUT PIPE
-        args.push("-thread_queue_size", "512", "-fflags", "+nobuffer", "-f", "s16le", "-ar", `${ar}`, "-ac", `${AUDIO_CHANNELS}`, "-channel_layout", "stereo", "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:3")
+        args.push(...inputThreadQueue, "-fflags", "+nobuffer", "-f", "s16le", "-ar", `${ar}`, "-ac", `${AUDIO_CHANNELS}`, "-channel_layout", "stereo", "-probesize", "32", "-analyzeduration", "0", "-i", "pipe:3")
     } else {
         args.push("-f", "lavfi", "-i", `anullsrc=channel_layout=stereo:sample_rate=${SAMPLE_RATE}`)
     }
@@ -188,6 +191,16 @@ export function buildRelayCommand(url: string): string[] {
 /** copy the encoded stream into a file; fragmented MP4 stays playable if the recording is cut off */
 export function buildFileRelayCommand(filePath: string): string[] {
     return ["-hide_banner", "-loglevel", "warning", "-f", "flv", "-i", "pipe:0", "-c", "copy", "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-y", filePath]
+}
+
+/** One generated frame with -thread_queue_size before the input, to learn whether this ffmpeg takes the option there. */
+export function buildInputThreadQueueProbeCommand(): string[] {
+    return ["-hide_banner", "-loglevel", "error", "-thread_queue_size", "8", "-f", "lavfi", "-i", "color=black:s=16x16:r=1", "-frames:v", "1", "-f", "null", "-"]
+}
+
+/** Whether a failed probe failed because of the option itself, going by what ffmpeg wrote to stderr. */
+export function refusesInputThreadQueue(probeStderr: string): boolean {
+    return probeStderr.includes("thread_queue_size")
 }
 
 /** Short throwaway encode used to prove the encoder actually works on this machine. */

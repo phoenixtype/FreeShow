@@ -63,6 +63,8 @@
         "clear.slide": "f2",
         "clear.overlays": "f3",
         "clear.audio": "f4",
+        "operator.logo": "f6",
+        "operator.black": "f7",
         // "preview._next_slide": "f5",
         // "preview._next_slide": "Arrow Right",
 

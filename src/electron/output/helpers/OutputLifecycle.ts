@@ -16,9 +16,11 @@ import { RtmpBridge } from "../../streaming/RtmpBridge"
 import { WebRtcHost } from "../../streaming/WebRtcHost"
 import { gpuCompositingAvailable, gpuStateSettled } from "../../utils/gpu"
 import { wait } from "../../utils/helpers"
+import { recoverFrozenWindow } from "../../utils/recovery"
 import { ruleViolation } from "../../utils/ruleCheck"
 import { outputOptions } from "../../utils/windowOptions"
 import { OutputHelper } from "../OutputHelper"
+import { afterDisplayChange, type ConnectedDisplay } from "./displayChange"
 import { MediaLayers } from "./MediaLayers"
 import { setOutputAlwaysOnTop, useOutputPanel } from "./OutputAlwaysOnTop"
 import { OutputPresenter } from "./OutputPresenter"
@@ -60,12 +62,17 @@ export class OutputLifecycle {
         screen.on("display-added", () => {
             setTimeout(() => this.restoreAllOutputBounds(), 1000)
         })
-        screen.on("display-removed", () => {
-            this.restoreAllOutputBounds()
+        screen.on("display-removed", (_event, removedDisplay) => {
+            this.restoreAllOutputBounds(removedDisplay)
         })
     }
 
-    static restoreAllOutputBounds() {
+    static restoreAllOutputBounds(removedDisplay: ConnectedDisplay | null = null) {
+        const displays = screen.getAllDisplays()
+        const mainWindowBounds = OutputVisibility.getMainWindowBounds()
+        const unpluggedIds: string[] = []
+        const pluggedInIds: string[] = []
+
         OutputHelper.getKeys().forEach((id) => {
             const output = OutputHelper.getOutput(id)
             if (!output || !output.window || output.window.isDestroyed()) return
@@ -82,11 +89,30 @@ export class OutputLifecycle {
             }
 
             const targetBounds = OutputVisibility.resolveOutputBounds({ ...output, bounds: output.intendedBounds, id })
+
+            // a shown output is judged by where it was; a hidden one by where it would be shown now
+            const placement = { bounds: output.hiddenForUnplug ? targetBounds : output.intendedBounds, visible: output.window.isVisible(), hiddenForUnplug: !!output.hiddenForUnplug }
+            const change = afterDisplayChange(placement, displays, removedDisplay, mainWindowBounds)
+            if (change === "hide") {
+                OutputVisibility.hideForUnplug(id)
+                unpluggedIds.push(id)
+                return
+            }
+            if (change === "show") {
+                OutputVisibility.showAfterReplug(id, targetBounds)
+                pluggedInIds.push(id)
+                return
+            }
+            // still waiting for its screen
+            if (output.hiddenForUnplug) return
+
             const currentBounds = output.window.getBounds()
             if (JSON.stringify(currentBounds) !== JSON.stringify(targetBounds)) {
                 OutputHelper.Bounds.updateBounds({ id, bounds: targetBounds })
             }
         })
+
+        OutputVisibility.reportScreenChange(unpluggedIds, pluggedInIds)
     }
 
     static async createOutput(output: Output) {
@@ -282,12 +308,18 @@ export class OutputLifecycle {
             if (options.alwaysOnTop) setOutputAlwaysOnTop(window, true)
         })
 
-        loadWindowContent(window, "output")
+        this.loadScreenPage(window, "output")
         this.setWindowListeners(window, { id, name })
 
         if (OUTPUT_CONSOLE) window.webContents.openDevTools({ mode: "detach" })
 
         return window
+    }
+
+    // every page that draws what a screen shows; a frozen one would hold its last picture, so it is loaded again
+    private static loadScreenPage(window: BrowserWindow, type: "output" | "media") {
+        loadWindowContent(window, type)
+        recoverFrozenWindow(window.webContents, (message) => console.error(message))
     }
 
     // Chromium X11 shrinks a window matching a display's size by 1px, an odd width NDI/OMT refuses;
@@ -385,7 +417,7 @@ export class OutputLifecycle {
         window.setSkipTaskbar(true)
         this.attachOsrCapture(window, id)
         this.enableMediaLayers(window)
-        loadWindowContent(window, "output")
+        this.loadScreenPage(window, "output")
 
         output.captureWindow = window
         output.osr = true
@@ -593,7 +625,7 @@ export class OutputLifecycle {
         const bounds = { x: 0, y: 0, width: renderBounds.width, height: renderBounds.height }
         window.setBounds(bounds)
         for (const delay of [10, 80]) setTimeout(() => !window.isDestroyed() && window.setBounds(bounds), delay)
-        loadWindowContent(window, "media")
+        this.loadScreenPage(window, "media")
         return window
     }
 

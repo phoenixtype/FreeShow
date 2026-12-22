@@ -4,6 +4,7 @@ import { isMac, mainWindow, toApp } from "../.."
 import { MAIN, OUTPUT } from "../../../types/Channels"
 import type { Output } from "../../../types/Output"
 import { OutputHelper } from "../OutputHelper"
+import { overlapArea } from "./displayChange"
 import { setOutputAlwaysOnTop } from "./OutputAlwaysOnTop"
 import { OutputBounds } from "./OutputBounds"
 
@@ -40,6 +41,9 @@ export class OutputVisibility {
             window = OutputHelper.getOutput(output.id)?.window
             if (!window || window.isDestroyed()) return false
         }
+
+        // switched by the operator: a screen plugged back in must not undo their choice
+        OutputHelper.getOutput(output.id).hiddenForUnplug = false
 
         if (output.invisible) {
             OutputHelper.setOutput(output.id, { ...OutputHelper.getOutput(output.id), invisible: true })
@@ -126,17 +130,13 @@ export class OutputVisibility {
     static amountCovered(displayBounds: Rectangle, windowBounds: Rectangle | null) {
         if (!windowBounds) return 0
 
-        const overlapX = Math.max(0, Math.min(displayBounds.x + displayBounds.width, windowBounds.x + windowBounds.width) - Math.max(displayBounds.x, windowBounds.x))
-        const overlapY = Math.max(0, Math.min(displayBounds.y + displayBounds.height, windowBounds.y + windowBounds.height) - Math.max(displayBounds.y, windowBounds.y))
-        const overlapArea = overlapX * overlapY
-
         const totalArea = displayBounds.width * displayBounds.height
-        const overlapAmount = overlapArea / totalArea
+        const overlapAmount = overlapArea(displayBounds, windowBounds) / totalArea
 
         return overlapAmount
     }
 
-    private static getMainWindowBounds(): Rectangle | null {
+    static getMainWindowBounds(): Rectangle | null {
         try {
             if (!mainWindow || mainWindow.isDestroyed()) return null
             return mainWindow.getBounds()
@@ -184,6 +184,31 @@ export class OutputVisibility {
 
         // console.info("RESTARTING OUTPUT:", data.id)
         // toApp(OUTPUT, { channel: "RESTART", data: { id: data.id } })
+    }
+
+    /** Its screen was unplugged: hidden so the system cannot leave it on the operator's screen, and marked to come back with the screen. */
+    static hideForUnplug(id: string) {
+        const output = OutputHelper.getOutput(id)
+        this.hideWindow(output.window)
+        output.hiddenForUnplug = true
+        // hidden, it is only captured: render at the configured resolution (DPI-corrected), as when switched off
+        if (output.intendedBounds) OutputBounds.updateBounds({ id, bounds: output.intendedBounds })
+    }
+
+    static showAfterReplug(id: string, bounds: Rectangle) {
+        const output = OutputHelper.getOutput(id)
+        output.hiddenForUnplug = false
+        this.showWindow(output.window, this.isAlwaysOnTop(output.window))
+        OutputBounds.updateBounds({ id, bounds })
+    }
+
+    /** One notice for the operator however many outputs a screen carried, and the output buttons follow what is really showing. */
+    static reportScreenChange(unpluggedIds: string[], pluggedInIds: string[]) {
+        if (unpluggedIds.length) toApp(MAIN, { channel: "TOAST", data: "recovery.screen_unplugged" })
+        if (pluggedInIds.length) toApp(MAIN, { channel: "TOAST", data: "recovery.screen_back" })
+
+        const newStates = [...unpluggedIds.map((id) => ({ id, active: false })), ...pluggedInIds.map((id) => ({ id, active: true }))]
+        if (newStates.length) toApp(OUTPUT, { channel: "OUTPUT_STATE", data: newStates })
     }
 
     /*

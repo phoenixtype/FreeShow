@@ -1903,6 +1903,9 @@ export function getStyleTemplate(outSlide: OutSlide | null, currentStyle: Styles
     const hasScriptureDynamicValues = !!slideDynamicValues && Object.keys(slideDynamicValues).some((k) => k.startsWith("scripture"))
     const isScripture = outSlide?.id === "temp" || reference?.type === "scripture" || hasScriptureDynamicValues
 
+    // a service theme restyles slides that are only words; a slide laid out by hand keeps its design
+    if (currentStyle.theme && !isScripture && !isOnlyWords(outSlideItems(outSlide))) return {} as Template
+
     const translations: number = outSlide?.id === "temp" ? outSlide.translations || 1 : reference?.data?.translations || reference?.data?.version?.split("+")?.length || 1
     const translationKey = translations > 1 ? `_${translations}` : ""
 
@@ -1916,6 +1919,23 @@ export function getStyleTemplate(outSlide: OutSlide | null, currentStyle: Styles
     }
 
     return template
+}
+
+function outSlideItems(outSlide: OutSlide | null): Item[] {
+    if (!outSlide?.id) return []
+    if (outSlide.id === "temp" || outSlide.id === "tempText") return outSlide.tempItems || []
+    const ref = _show(outSlide.id).layouts([outSlide.layout]).ref()[0]
+    const slide = _show(outSlide.id)
+        .slides([ref?.[outSlide.index ?? -1]?.id])
+        .get()[0]
+    return slide?.items || []
+}
+
+/** one text box with words in it, and nothing else on the slide but empty text boxes */
+export function isOnlyWords(items: Item[]) {
+    const present = (items || []).filter(Boolean)
+    if (present.some((item) => (item.type || "text") !== "text")) return false
+    return present.filter((item) => getItemText(item).trim().length > 0).length === 1
 }
 
 function itemHasAutoSize(item: Item) {

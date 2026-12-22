@@ -35,6 +35,8 @@ export interface Styles {
     templateScripture_3?: string
     templateScripture_4?: string
     metadata?: Metadata
+    /** the service theme this style wears (frontend/scriptural/serviceThemes.ts), and what the style had before it */
+    theme?: { id: string; option: number; moving: boolean; before?: Partial<Styles> }
 }
 
 export interface Metadata {
