@@ -16,6 +16,7 @@ import { setupCloudSync } from "./cloudSync"
 import { wait, waitUntilValueIsDefined } from "./common"
 import { getDefaultElements } from "./createData"
 import { setLanguage } from "./language"
+import { askForKeptScreens, takeBackScreens } from "../scriptural/keptScreens"
 import { storeSubscriber } from "./listeners"
 import { autoOpenLastUsedProfile, openProfileByName } from "./profile"
 import { receiveOUTPUTasOUTPUT, remoteListen, setupMainReceivers } from "./receivers"
@@ -68,6 +69,8 @@ async function startupMain() {
     setupMainReceivers()
     initImeGuards()
     getMainData()
+    // first: a window loaded again must not set up screens that are already showing
+    await askForKeptScreens()
 
     await wait(50)
     getStoredData()
@@ -76,6 +79,9 @@ async function startupMain() {
 
     if (startupProfile) openProfileByName(startupProfile)
     else autoOpenLastUsedProfile()
+
+    // before storeSubscriber, which tells the screens what the stores hold
+    await takeBackScreens()
 
     // before storeSubscriber, so the signatures see every message
     setBeforeOutputSend(renderSignatureHook)

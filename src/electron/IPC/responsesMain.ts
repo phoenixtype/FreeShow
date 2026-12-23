@@ -1,3 +1,4 @@
+import { KeptScreens } from "../output/helpers/keptScreens"
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
 import { app, clipboard, desktopCapturer, screen, shell, systemPreferences } from "electron"
 import os from "os"
@@ -66,6 +67,12 @@ export const mainResponses: MainResponses = {
     [Main.GET_DEVICE_NAME]: () => getDeviceName(),
     [Main.IP]: () => getLocalIPs(),
     [Main.CHECK_RAM_USAGE]: () => checkRamUsage(),
+    [Main.KEPT_SCREENS]: () => {
+        const told = KeptScreens.kept()
+        const presenting = OutputHelper.getAllOutputs().some((output) => !output.invisible && !output.window?.isDestroyed() && output.window?.isVisible())
+        return told ? { told, presenting } : null
+    },
+    [Main.KEPT_SCREENS_TAKEN]: () => KeptScreens.release(),
     // STORES
     [Main.SETTINGS]: () => getStore("SETTINGS"),
     [Main.SYNCED_SETTINGS]: () => getStore("SYNCED_SETTINGS"),

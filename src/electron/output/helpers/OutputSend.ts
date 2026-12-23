@@ -4,11 +4,16 @@ import type { Message } from "../../../types/Socket"
 import { clone } from "../../utils/helpers"
 import type { Output } from "../Output"
 import { OutputHelper } from "../OutputHelper"
+import { KeptScreens } from "./keptScreens"
 import { MediaLayers } from "./MediaLayers"
 import { RenderGroups } from "./RenderGroups"
 
 export class OutputSend {
     static sendToOutputWindow(msg: Message) {
+        // nothing reaches the screens while the operator's window is loaded again
+        if (KeptScreens.isHeld()) return
+        KeptScreens.remember(msg)
+
         OutputHelper.getAllOutputs().forEach(sendToWindow)
         MediaLayers.broadcast(msg)
 

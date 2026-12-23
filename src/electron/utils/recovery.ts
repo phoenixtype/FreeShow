@@ -14,7 +14,7 @@ export function shouldReload(reason: string, earlier: number[], now: number): bo
     return earlier.filter((at) => now - at < WINDOW_MS).length < MAX_RELOADS
 }
 
-export function recoverWindow(contents: WebContents, report: (message: string) => void) {
+export function recoverWindow(contents: WebContents, report: (message: string) => void, beforeReload: () => void = () => undefined) {
     const reloads: number[] = []
     contents.on("render-process-gone", (_event, details) => {
         const now = Date.now()
@@ -23,6 +23,7 @@ export function recoverWindow(contents: WebContents, report: (message: string) =
         if (!again) return
 
         reloads.push(now)
+        beforeReload()
         // after the event returns: reloading from inside it can crash the app
         setTimeout(() => {
             if (!contents.isDestroyed()) contents.reload()

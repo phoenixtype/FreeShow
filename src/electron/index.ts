@@ -2,6 +2,7 @@
 // This is the electron entry point
 
 import type { Rectangle } from "electron"
+import { KeptScreens } from "./output/helpers/keptScreens"
 import { BrowserWindow, Menu, app, ipcMain, powerSaveBlocker, protocol, screen } from "electron"
 import { AUDIO, BLACKMAGIC, CLOUD, EXPORT, MAIN, NDI, OMT, OUTPUT, STARTUP } from "../types/Channels"
 import { Main } from "../types/IPC/Main"
@@ -385,10 +386,17 @@ app.on("will-quit", () => {
 })
 
 app.on("web-contents-created", (_e, contents) => {
-    recoverWindow(contents, (message) => {
-        console.error(message)
-        logError(createLog(new Error(message)), "main")
-    })
+    recoverWindow(
+        contents,
+        (message) => {
+            console.error(message)
+            logError(createLog(new Error(message)), "main")
+        },
+        () => {
+            // the operator's window only: the screens keep what they show while it loads again
+            if (contents === mainWindow?.webContents) KeptScreens.hold()
+        }
+    )
 
     // warnings and errors from the app's windows go with the diagnostics too
     contents.on("console-message", ({ level, message }) => {

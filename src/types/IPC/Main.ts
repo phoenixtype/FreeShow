@@ -36,6 +36,8 @@ export enum Main {
     GET_DEVICE_NAME = "GET_DEVICE_NAME",
     IP = "IP",
     CHECK_RAM_USAGE = "CHECK_RAM_USAGE",
+    KEPT_SCREENS = "KEPT_SCREENS",
+    KEPT_SCREENS_TAKEN = "KEPT_SCREENS_TAKEN",
     // STORES
     SETTINGS = "SETTINGS",
     SYNCED_SETTINGS = "SYNCED_SETTINGS",
@@ -348,6 +350,8 @@ export interface MainReturnPayloads {
     [Main.GET_DEVICE_NAME]: string
     [Main.IP]: string[]
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
+    [Main.KEPT_SCREENS]: { told: { [channel: string]: any }; presenting: boolean } | null
+    [Main.KEPT_SCREENS_TAKEN]: void
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>
     [Main.BACKUPS]: { path: string; name: string; date: number; size: number }[]

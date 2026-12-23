@@ -21,6 +21,7 @@ import { ruleViolation } from "../../utils/ruleCheck"
 import { outputOptions } from "../../utils/windowOptions"
 import { OutputHelper } from "../OutputHelper"
 import { afterDisplayChange, type ConnectedDisplay } from "./displayChange"
+import { KeptScreens } from "./keptScreens"
 import { MediaLayers } from "./MediaLayers"
 import { setOutputAlwaysOnTop, useOutputPanel } from "./OutputAlwaysOnTop"
 import { OutputPresenter } from "./OutputPresenter"
@@ -119,6 +120,9 @@ export class OutputLifecycle {
         await gpuStateSettled // the offscreen capture mode depends on the real GPU state
         const id: string = output.id || ""
         if (!id) return
+
+        // a window loaded again asks for every screen; the ones that are up stay as they are
+        if (KeptScreens.isHeld() && OutputHelper.getOutput(id)) return
 
         if (OutputHelper.getOutput(id)) {
             CaptureHelper.Lifecycle.stopCapture(id)

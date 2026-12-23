@@ -1,3 +1,4 @@
+import { screensWereKept } from "../scriptural/keptScreens"
 import { get } from "svelte/store"
 import { recolorDefaultGroups } from "./groupColors"
 import { uid } from "uid"
@@ -162,6 +163,8 @@ export function updateSettings(data: any) {
         // wait until content is loaded
         setTimeout(
             () => {
+                // the screens of a window that was loaded again are up and showing
+                if (screensWereKept()) return
                 restartOutputs()
                 const delay = 1200
                 if (get(autoOutput)) setTimeout(() => toggleOutputs(null, { autoStartup: true }), get(os).platform === "darwin" ? delay + 300 : delay)
