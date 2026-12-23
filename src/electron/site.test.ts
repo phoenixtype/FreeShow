@@ -17,7 +17,7 @@ function htmlFiles(dir: string): string[] {
 }
 // the platform admin and the sign-in hand-off are not public pages
 const PUBLIC = htmlFiles(site).filter((file) => !/^(admin|signed-in|backgrounds)\//.test(file))
-const INDEXABLE = ["index.html", "guide/index.html", "loops/index.html", "pricing/index.html", "licences/index.html", "privacy/index.html", "terms/index.html"]
+const INDEXABLE = ["index.html", "guide/index.html", "changelog/index.html", "loops/index.html", "pricing/index.html", "licences/index.html", "privacy/index.html", "terms/index.html"]
 const urlOf = (file: string) => "https://project.scriptural.online/" + file.replace(/index\.html$/, "")
 
 describe("every public page", () => {
@@ -27,7 +27,7 @@ describe("every public page", () => {
 
     it.each(PUBLIC)("%s links licences, privacy, terms and support from its footer", (file) => {
         const footer = read(file).match(/<footer[\s\S]*<\/footer>/)?.[0] || ""
-        for (const href of ["/licences/", "/privacy/", "/terms/", "/pricing/", "mailto:support@scriptural.online"]) expect(footer).toContain(`href="${href}"`)
+        for (const href of ["/changelog/", "/licences/", "/privacy/", "/terms/", "/pricing/", "mailto:support@scriptural.online"]) expect(footer).toContain(`href="${href}"`)
     })
 
     it.each(PUBLIC)("%s says nothing to developers and strings no words with dots", (file) => {
