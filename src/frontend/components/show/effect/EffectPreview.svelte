@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { effects, outLocked, outputs } from "../../../stores"
+    import { clickToScreen, withLayer } from "../../../scriptural/previewFirst"
+    import { effects, outputs } from "../../../stores"
     import { findMatchingOut, setOutput } from "../../helpers/output"
     import HoverButton from "../../inputs/HoverButton.svelte"
 
@@ -12,13 +13,7 @@
 </script>
 
 <div class="effectPreview context #effect_preview">
-    <HoverButton
-        icon={isOutputted ? "clear" : "play"}
-        size={isOutputted ? 8 : 10}
-        on:click={() => {
-            if (!$outLocked) setOutput("effects", show.id, true)
-        }}
-    >
+    <HoverButton icon={isOutputted ? "clear" : "play"} size={isOutputted ? 8 : 10} on:click={(e) => clickToScreen(e, { key: "effect:" + show.id, name: $effects[show.id]?.name || "", removes: isOutputted, change: withLayer("effects", show.id, !isOutputted), send: () => setOutput("effects", show.id, true) })}>
         <Zoomed background="transparent" checkered center mirror zoom={false}>
             <Effect effect={$effects[show.id]} preview={false} />
         </Zoomed>

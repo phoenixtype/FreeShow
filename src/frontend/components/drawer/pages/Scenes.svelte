@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { clickToScreen, previewed } from "../../../scriptural/previewFirst"
     import { onDestroy } from "svelte"
     import type { Scene } from "../../../../types/Show"
-    import { activeEdit, activePage, labelsDisabled, mediaOptions, outLocked, outputs, scenes, styles } from "../../../stores"
+    import { activeEdit, activePage, labelsDisabled, mediaOptions, outputs, scenes, styles } from "../../../stores"
     import { getAccess } from "../../../utils/profile"
     import { clone, keysToID, sortByName } from "../../helpers/array"
     import { history } from "../../helpers/history"
@@ -78,10 +79,11 @@
     }
 
     function sceneClick(e: any, id: string) {
-        if ($outLocked || e.ctrlKey || e.metaKey) return
+        if (e.ctrlKey || e.metaKey) return
         if (e.target?.closest?.(".edit") || e.target?.closest?.(".icons")) return
 
-        startScene(id)
+        const scene = $scenes[id]
+        clickToScreen(e, { key: "scene:" + id, name: scene?.name || "", change: (out) => ({ ...out, scene: { ...(scene?.content || {}), id, name: scene?.name } }), send: () => startScene(id) })
     }
 
     // function openSceneEditor(e, id: string) {
@@ -102,7 +104,7 @@
                     {@const isActive = findMatchingOut(scene.id, $outputs) !== null}
 
                     <SelectElem id="scene" data={scene.id} class="context #scene_card{isReadOnly ? '_readonly' : ''}" draggable fill>
-                        <Card width={100} preview={$activePage === "edit" ? $activeEdit.type === "scene" && $activeEdit.id === scene.id : false} outlineColor={findMatchingOut(scene.id, $outputs)} active={isActive} label={scene.name} renameId="scene_{scene.id}" {resolution} showPlayOnHover={!isActive} on:click={(e) => sceneClick(e, scene.id)}>
+                        <Card width={100} preview={$activePage === "edit" ? $activeEdit.type === "scene" && $activeEdit.id === scene.id : false} outlineColor={$previewed?.key === "scene:" + scene.id ? "var(--connected)" : findMatchingOut(scene.id, $outputs)} active={isActive} label={scene.name} renameId="scene_{scene.id}" {resolution} showPlayOnHover={!isActive} on:click={(e) => sceneClick(e, scene.id)}>
                             <!-- on:dblclick={(e) => openSceneEditor(e, scene.id)} -->
                             {#if loaded || i < lazyLoader}
                                 <!-- <Zoomed {resolution}> -->

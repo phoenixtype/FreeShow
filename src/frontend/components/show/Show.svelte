@@ -1,5 +1,7 @@
 <script lang="ts">
-    import { activeProject, activeShow, autoOpenedTimeline, outLocked, projects, resized, showsCache, special, templateApplied } from "../../stores"
+    import type { MediaType } from "../../../types/Show"
+    import { clickToScreen, withBackground } from "../../scriptural/previewFirst"
+    import { activeProject, activeShow, autoOpenedTimeline, projects, resized, showsCache, special, templateApplied } from "../../stores"
     import { DEFAULT_WIDTH } from "../../utils/common"
     import Capture from "../drawer/live/Capture.svelte"
     import NdiStream from "../drawer/live/NDIStream.svelte"
@@ -53,6 +55,12 @@
         previousHasContent = hasTimelineContent
     }
 
+    function clickInput(e: any) {
+        if (!show) return
+        const background = { id: show.id, type: show.type as MediaType }
+        clickToScreen(e, { key: "input:" + show.id, name: show.name || "", change: withBackground(background), send: () => setOutput("background", background) })
+    }
+
     function autoOpenTimeline(open = true) {
         special.update((a) => ({ ...a, timelineActive: open }))
         autoOpenedTimeline.set(open)
@@ -84,33 +92,15 @@
                 <!-- DEPRECATED -->
                 <PowerPointPreview {show} />
             {:else if show.type === "camera"}
-                <HoverButton
-                    icon="play"
-                    size={10}
-                    on:click={() => {
-                        if (!$outLocked) setOutput("background", { id: show.id, type: show.type })
-                    }}
-                >
+                <HoverButton icon="play" size={10} on:click={clickInput}>
                     <Camera id={show.id} groupId={show.data?.groupId} class="media" preview />
                 </HoverButton>
             {:else if show.type === "screen"}
-                <HoverButton
-                    icon="play"
-                    size={10}
-                    on:click={() => {
-                        if (!$outLocked) setOutput("background", { id: show.id, type: show.type })
-                    }}
-                >
+                <HoverButton icon="play" size={10} on:click={clickInput}>
                     <Capture screen={{ id: show.id, name: show.name || "" }} streams={[]} background />
                 </HoverButton>
             {:else if show.type === "ndi"}
-                <HoverButton
-                    icon="play"
-                    size={10}
-                    on:click={() => {
-                        if (!$outLocked) setOutput("background", { id: show.id, type: show.type })
-                    }}
-                >
+                <HoverButton icon="play" size={10} on:click={clickInput}>
                     <NdiStream screen={{ id: show.id, name: show.name || "" }} background />
                 </HoverButton>
             {:else if show.type === "folder"}

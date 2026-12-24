@@ -25,6 +25,7 @@
     import ClearButtons from "./ClearButtons.svelte"
     import IcecastStatus from "./IcecastStatus.svelte"
     import MultiOutputs from "./MultiOutputs.svelte"
+    import PreviewFirst from "./PreviewFirst.svelte"
     import SpotifyController from "./SpotifyController.svelte"
 
     $: allActiveOutputs = getActiveOutputs($outputs, true, true, true)
@@ -266,6 +267,11 @@
             <Icon id="eye" right />
             <T id="preview.show_preview" />
         </Button>
+    {/if}
+
+    <!-- also with the live picture hidden: clicks still go to it -->
+    {#if $activePage === "show"}
+        <PreviewFirst />
     {/if}
 
     {#if enablePreview}

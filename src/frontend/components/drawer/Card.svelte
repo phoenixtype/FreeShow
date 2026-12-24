@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { Resolution } from "../../../types/Settings"
+    import { previewFirst } from "../../scriptural/previewFirst"
     import { mediaOptions, outputs, styles } from "../../stores"
     import { triggerClickOnEnterSpace } from "../../utils/clickable"
     import { translateText } from "../../utils/language"
@@ -31,21 +32,21 @@
 </script>
 
 <!-- display: table; -->
-<div class="main" style="{outlineColor ? 'outline: 2px solid ' + outlineColor + ';' : ''}flex-direction: {mode === 'grid' ? 'column' : 'row'};width: {mainWidth}%;" class:preview class:active>
+<div class="main" style="{outlineColor ? 'outline: 2px solid ' + outlineColor + ';outline-offset: -1px;' : ''}flex-direction: {mode === 'grid' ? 'column' : 'row'};width: {mainWidth}%;" class:preview class:active>
     <div class="over" style="flex-direction: {mode === 'grid' ? 'column' : 'row'};width: 100%;" on:mousedown on:click on:dblclick on:keydown={triggerClickOnEnterSpace} tabindex="0" role="button">
         {#if preview}
             <div class="overlay" />
         {:else}
             <div class="hover overlay" />
         {/if}
-        <div data-title={showPlayOnHover ? translateText(active ? "clear.general" : "media.play") : ""} data-media={mediaData} class="card {$$props.class || ''}" class:checkered style="{$$props.style || ''};aspect-ratio: {resolution.width}/{resolution.height};" on:mouseenter on:mouseleave on:mousemove>
+        <div data-title={showPlayOnHover ? translateText($previewFirst ? "preview.first" : active ? "clear.general" : "media.play") : ""} data-media={mediaData} class="card {$$props.class || ''}" class:checkered style="{$$props.style || ''};aspect-ratio: {resolution.width}/{resolution.height};" on:mouseenter on:mouseleave on:mousemove>
             {#if !loaded}
                 <div class="loader">
                     <Loader />
                 </div>
             {:else if showPlayOnHover}
                 <div class="overlayIcon">
-                    <Icon id={active ? "clear" : "play"} size={2} white />
+                    <Icon id={$previewFirst ? "eye" : active ? "clear" : "play"} size={2} white />
                 </div>
             {:else if showApplyOnHover && !active}
                 <div class="overlayIcon">

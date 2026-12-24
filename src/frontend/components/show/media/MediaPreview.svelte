@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { clickToScreen, withBackground } from "../../../scriptural/previewFirst"
     import type { MediaStyle } from "../../../../types/Main"
     import type { ProjectShowRef } from "../../../../types/Projects"
-    import { activeShow, media, outLocked, outputs, styles } from "../../../stores"
+    import { activeShow, media, outputs, styles } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import Image from "../../drawer/media/Image.svelte"
     import Icon from "../../helpers/Icon.svelte"
@@ -63,13 +64,18 @@
                 <HoverButton
                     icon="play"
                     size={10}
-                    on:click={() => {
-                        if ($outLocked) return
-
-                        const type = getMediaLayerType(mediaPath, mediaStyle)
-                        if (type === "foreground" || type !== "background") clearSlide(true)
-
-                        setOutput("background", { path: mediaPath, ...mediaStyle, fit: mediaData.fit || "" })
+                    on:click={(e) => {
+                        const background = { path: mediaPath, ...mediaStyle, fit: mediaData.fit || "" }
+                        const clearsSlide = getMediaLayerType(mediaPath, mediaStyle) !== "background"
+                        clickToScreen(e, {
+                            key: "media:" + mediaPath,
+                            name: show?.name || "",
+                            change: (out) => ({ ...withBackground(background)(out), ...(clearsSlide ? { slide: null } : {}) }),
+                            send: () => {
+                                if (clearsSlide) clearSlide(true)
+                                setOutput("background", background)
+                            }
+                        })
                     }}
                 >
                     {#if mediaStyle.fit === "blur"}

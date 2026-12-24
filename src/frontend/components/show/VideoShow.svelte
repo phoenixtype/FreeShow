@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clickToScreen, withBackground } from "../../scriptural/previewFirst"
     import { onDestroy } from "svelte"
     import type { Unsubscriber } from "svelte/store"
     import { uid } from "uid"
@@ -187,14 +188,16 @@
         shouldLoop = typeof projectItem?.loop === "boolean" ? projectItem.loop : videoType === "background" ? true : false
         shouldBeMuted = typeof projectItem?.muted === "boolean" ? projectItem.muted : videoType === "background" ? true : false
     }
-    function playVideo(startAt = 0) {
-        if ($outLocked) return
+    function clickVideo(e: any) {
+        const background = getBackground(e.ctrlKey || e.metaKey ? videoTime : 0)
+        clickToScreen(e, { key: "media:" + mediaPath, name: show?.name || "", change: withBackground(background), send: () => playVideo(background) })
+    }
 
+    function getBackground(startAt: number) {
         let loop = shouldLoop
         let muted = shouldBeMuted
 
         const ignoreLayer = videoType === "foreground" || (videoType !== "background" && (type === "image" || !shouldLoop))
-        if (ignoreLayer) clearSlide(true)
 
         let bg: any = { type, startAt, muted, loop, ...mediaStyle, fit: mediaData.fit || "", ignoreLayer }
 
@@ -203,6 +206,13 @@
             bg.path = mediaPath
             // if (filter) data.filter = filter
         }
+
+        return bg
+    }
+
+    function playVideo(bg: any) {
+        if ($outLocked) return
+        if (bg.ignoreLayer) clearSlide(true)
 
         // autoPause = true
         // videoData.paused = true
@@ -366,7 +376,7 @@
 {#key mediaPath || showId}
     <div id={mediaPath || showId} class="media context #media{type === 'player' ? '_player' : ''}_preview" style="flex: 1;overflow: hidden;">
         <!-- TODO: info about: CTRL click to play at current pos -->
-        <HoverButton hide={playingInOutput} icon="play" size={10} on:click={(e) => playVideo(e.ctrlKey || e.metaKey ? videoTime : 0)}>
+        <HoverButton hide={playingInOutput} icon="play" size={10} on:click={clickVideo}>
             {#if type === "player"}
                 <Player id={showId} {outputId} preview bind:videoData bind:videoTime />
             {:else if mediaPath}
@@ -447,7 +457,7 @@
                             class="context #video_marker"
                             on:click={() => {
                                 if (!edit) {
-                                    playVideo(marker.time || 0)
+                                    playVideo(getBackground(marker.time || 0))
                                 }
                             }}
                         >

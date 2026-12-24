@@ -1,6 +1,7 @@
 <script lang="ts">
+    import { clickToScreen, previewed, previewFirst, withBackground } from "../../../scriptural/previewFirst"
     import type { Category } from "../../../../types/Tabs"
-    import { activeFocus, activePlayerTagFilter, activeShow, focusMode, outLocked, outputs, playerTags, playerVideos } from "../../../stores"
+    import { activeFocus, activePlayerTagFilter, activeShow, focusMode, outputs, playerTags, playerVideos } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { clone, sortByName } from "../../helpers/array"
     import Icon from "../../helpers/Icon.svelte"
@@ -69,6 +70,21 @@
             return a
         })
     }
+
+    // set as "foreground" type (clear slide & ignore "background" layer)
+    function playerBackground(id: string) {
+        return { id, type: "player" as const, muted: false, loop: false, startAt: 0, ignoreLayer: true }
+    }
+
+    function togglePlayer(id: string) {
+        if (findMatchingOut(id, $outputs)) {
+            clearBackground()
+            return
+        }
+
+        clearSlide(true)
+        setOutput("background", playerBackground(id))
+    }
 </script>
 
 {#if fullFilteredVideos.length}
@@ -80,26 +96,20 @@
             class="context #player_button"
             preview={$activeShow?.id === video.rid}
             active={findMatchingOut(video.rid, $outputs) !== null}
-            outlineColor={findMatchingOut(video.rid, $outputs)}
+            outlineColor={$previewed?.key === "player:" + video.rid ? "var(--connected)" : findMatchingOut(video.rid, $outputs)}
             label={video.name || ""}
             renameId="player_{video.rid}"
             title={video.id || ""}
             showPlayOnHover
             on:click={(e) => {
-                if ($outLocked || e.ctrlKey || e.metaKey || iconClicked) return
+                if (e.ctrlKey || e.metaKey || iconClicked) return
                 if (e.target?.closest?.(".edit")) return
 
-                if (findMatchingOut(video.rid, $outputs)) {
-                    clearBackground()
-                    return
-                }
-
-                // set as "foreground" type (clear slide & ignore "background" layer)
-                clearSlide(true)
-                setOutput("background", { id: video.rid, type: "player", muted: false, loop: false, startAt: 0, ignoreLayer: true })
+                const removes = !!findMatchingOut(video.rid, $outputs)
+                clickToScreen(e, { key: "player:" + video.rid, name: video.name || "", removes, change: withBackground(removes ? null : playerBackground(video.rid)), send: () => togglePlayer(video.rid) })
             }}
             on:dblclick={() => {
-                if (iconClicked) return
+                if ($previewFirst || iconClicked) return
                 if ($focusMode) activeFocus.set({ id: video.rid, type: "player" })
                 else activeShow.set({ id: video.rid, type: "player" })
             }}

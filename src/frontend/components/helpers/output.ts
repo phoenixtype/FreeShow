@@ -143,6 +143,17 @@ export function toggleOutput(id: string) {
 // overlays: [],
 // transition: null,
 let resetActionTrigger = false
+
+/** "foreground" media, which a slide takes off the screen */
+export function yieldsToSlide(background: OutBackground | null | undefined): boolean {
+    if (!background) return false
+    if (background.ignoreLayer === true) return true
+    // if a player video is played from a slide, it's treated as "background" instead of "foreground"
+    if (background.type === "player" && background.ignoreLayer !== false) return true
+    // likely not needed, as ignoreLayer should be set when "foreground"
+    return getMediaLayerType(background.path || "", get(media)[background.path || ""] || {}) === "foreground"
+}
+
 export function setOutput(type: string, data: any, toggle = false, outputId = "", add = false) {
     const ref = data?.layout ? _show(data.id).layouts([data.layout]).ref()[0] || [] : []
 
@@ -229,17 +240,7 @@ export function setOutput(type: string, data: any, toggle = false, outputId = ""
 
             // if current playing background is "foreground", clear it
             outs.forEach((outId) => {
-                const currentBackground = get(outputs)[outId]?.out?.background || {}
-                const shouldClearLayer = currentBackground.ignoreLayer === true
-                // if a player video is played from a slide, it's treated as "background" instead of "foreground"
-                const isPlayerForeground = currentBackground.type === "player" && currentBackground.ignoreLayer !== false
-                if (shouldClearLayer || isPlayerForeground) clearBackground(outId)
-                else {
-                    // likely not needed, as ignoreLayer should be set when "foreground"
-                    const mediaData = get(media)[currentBackground.path || ""] || {}
-                    const mediaType = getMediaLayerType(currentBackground.path || "", mediaData)
-                    if (mediaType === "foreground") clearBackground(outId)
-                }
+                if (yieldsToSlide(get(outputs)[outId]?.out?.background)) clearBackground(outId)
             })
         }
 

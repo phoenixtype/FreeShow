@@ -36,6 +36,7 @@
     export let columns = 1
     export let output: { color: string; line: number; maxLines: number; cached: boolean; clickRevealed?: boolean } | null = null
     export let active = false
+    export let isPreviewed = false
     export let focused = false
     export let list = false
     export let endIndex: null | number = null
@@ -273,7 +274,7 @@
     $: highlightColor = $slideDeleteHighlight?.color || "#ff5454"
 </script>
 
-<div class="main" class:active class:focused style="{output?.color ? 'outline: 2px solid ' + getOutputColor(output.color) + ';' : ''}width: {viewMode === 'grid' || viewMode === 'simple' || viewMode === 'groups' || noQuickEdit ? 100 / columns : 100}%;">
+<div class="main" class:active class:focused style="{isPreviewed ? 'outline: 2px solid var(--connected);outline-offset: -1px;' : output?.color ? 'outline: 2px solid ' + getOutputColor(output.color) + ';' : ''}width: {viewMode === 'grid' || viewMode === 'simple' || viewMode === 'groups' || noQuickEdit ? 100 / columns : 100}%;">
     <!-- group box -->
     {#if $fullColors}
         <div class="group_box" style="background-color: {color};" />

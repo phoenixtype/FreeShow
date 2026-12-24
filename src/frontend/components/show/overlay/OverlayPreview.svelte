@@ -1,5 +1,6 @@
 <script lang="ts">
-    import { outLocked, outputs, overlays } from "../../../stores"
+    import { clickToScreen, withLayer } from "../../../scriptural/previewFirst"
+    import { outputs, overlays } from "../../../stores"
     import { findMatchingOut, getActiveOutputs, setOutput } from "../../helpers/output"
     import HoverButton from "../../inputs/HoverButton.svelte"
 
@@ -14,13 +15,7 @@
 </script>
 
 <div class="overlayPreview context #overlay_preview">
-    <HoverButton
-        icon={isOutputted ? "clear" : "play"}
-        size={isOutputted ? 8 : 10}
-        on:click={() => {
-            if (!$outLocked) setOutput("overlays", show.id, true)
-        }}
-    >
+    <HoverButton icon={isOutputted ? "clear" : "play"} size={isOutputted ? 8 : 10} on:click={(e) => clickToScreen(e, { key: "overlay:" + show.id, name: $overlays[show.id]?.name || "", removes: isOutputted, change: withLayer("overlays", show.id, !isOutputted), send: () => setOutput("overlays", show.id, true) })}>
         <Zoomed background="transparent" checkered center mirror>
             <Overlay overlay={$overlays[show.id]} id={show.id} {outputId} mirror transition={{ type: "none", duration: 0, easing: "" }} preview />
         </Zoomed>

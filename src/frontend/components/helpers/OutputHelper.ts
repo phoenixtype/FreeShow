@@ -56,6 +56,23 @@ export class OutputHelper {
         this.playNext(outputId, opts) // ArrowRight, PageDown, Space
     }
 
+    /** the slide Next would put up on this output, without putting it up */
+    static peekNext(outputId: string): OutSlide | null {
+        // asked for on every change, so it must not leave behind which show was open
+        const remembered = this.currentActiveShow
+        this.currentActiveShow = { time: 0, show: null }
+        const next = this.getSubsequent(outputId, this.getShow(outputId, true), true)
+        this.currentActiveShow = remembered
+        return next
+    }
+
+    /** puts up what peekNext shows, on every active output */
+    static playUpcoming() {
+        if (get(outLocked)) return
+        const upcoming = getAllActiveOutputIds().map((id) => ({ id, slide: this.peekNext(id) }))
+        upcoming.forEach(({ id, slide }) => slide && this.playSlide(id, slide))
+    }
+
     /////
 
     private static playFirstSlide(outputId: string) {

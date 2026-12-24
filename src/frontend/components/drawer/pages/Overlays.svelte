@@ -1,8 +1,9 @@
 <script lang="ts">
+    import { clickToScreen, previewed, previewFirst, withLayer } from "../../../scriptural/previewFirst"
     import { onDestroy } from "svelte"
     import type { Overlay } from "../../../../types/Show"
     import { addProjectItem } from "../../../converters/project"
-    import { activeEdit, activePage, activeShow, labelsDisabled, mediaOptions, outLocked, outputs, overlayCategories, overlays, styles, timelineRecordingAction } from "../../../stores"
+    import { activeEdit, activePage, activeShow, labelsDisabled, mediaOptions, outputs, overlayCategories, overlays, styles, timelineRecordingAction } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { getAccess } from "../../../utils/profile"
     import { runAction } from "../../actions/actions"
@@ -99,9 +100,14 @@
     }
 
     function overlayClick(e: any, id: string) {
-        if ($outLocked || e.ctrlKey || e.metaKey) return
-        if (e.target?.closest?.(".edit") || e.target?.closest?.(".icons")) return
+        if (e?.ctrlKey || e?.metaKey) return
+        if (e?.target?.closest?.(".edit") || e?.target?.closest?.(".icons")) return
 
+        const isActive = findMatchingOut(id, $outputs) !== null
+        clickToScreen(e, { key: "overlay:" + id, name: $overlays[id]?.name || "", removes: isActive, change: withLayer("overlays", id, !isActive), send: () => toggleOverlay(id) })
+    }
+
+    function toggleOverlay(id: string) {
         const isActive = findMatchingOut(id, $outputs) !== null
 
         if (!isActive) {
@@ -122,7 +128,7 @@
 
             // play
             if (e.ctrlKey || e.metaKey) {
-                overlayClick({}, overlay.id)
+                overlayClick(null, overlay.id)
                 return
             }
 
@@ -150,7 +156,7 @@
                             <Card
                                 width={100}
                                 preview={$activePage === "edit" ? $activeEdit.type === "overlay" && $activeEdit.id === overlay.id : $activeShow?.type === "overlay" && $activeShow?.id === overlay.id}
-                                outlineColor={findMatchingOut(overlay.id, $outputs)}
+                                outlineColor={$previewed?.key === "overlay:" + overlay.id ? "var(--connected)" : findMatchingOut(overlay.id, $outputs)}
                                 active={isActive}
                                 label={overlay.name}
                                 renameId="overlay_{overlay.id}"
@@ -160,7 +166,7 @@
                                 showPlayOnHover
                                 on:click={(e) => overlayClick(e, overlay.id)}
                                 on:dblclick={(e) => {
-                                    if (e.ctrlKey || e.metaKey) return
+                                    if ($previewFirst || e.ctrlKey || e.metaKey) return
                                     if (e.target?.closest?.(".edit") || e.target?.closest?.(".icons")) return
 
                                     addProjectItem({ id: overlay.id, name: overlay.name || "", type: "overlay" })

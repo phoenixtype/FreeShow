@@ -6,7 +6,7 @@ import { get, writable } from "svelte/store"
 import { uid } from "uid"
 import { Main } from "../../../../types/IPC/Main"
 import type { BibleContent } from "../../../../types/Scripture"
-import type { Item, Show } from "../../../../types/Show"
+import type { Item, OutBackground, OutSlide, Show } from "../../../../types/Show"
 import { ShowObj } from "../../../classes/Show"
 import { defaultBibleBookNames } from "../../../converters/bebliaBible"
 import { createCategory } from "../../../converters/importHelpers"
@@ -136,12 +136,12 @@ async function getLocalBible(id: string) {
 
 // GET CONTENT
 
-export async function getActiveScripturesContent(selectedVerses: (number | string)[][] | null = null) {
-    const tabId = get(drawerTabsData).scripture?.activeSubTab || ""
+export async function getActiveScripturesContent(selectedVerses: (number | string)[][] | null = null, source: Passage = pickedPassage()) {
+    const tabId = source.tabId || ""
     const selectedScriptureData = get(scriptures)[tabId]
     if (!selectedScriptureData) return null
 
-    const active = get(activeScripture).reference
+    const active = source.reference
 
     if (!selectedVerses) {
         selectedVerses =
@@ -299,20 +299,103 @@ export function sortScriptureSelection(selection: (string | number)[]) {
 
 /** the Scripture tab is open, so it follows along by itself */
 export const scriptureDrawerOpen = writable(false)
+/** a passage in one of the Bibles or collections of the Scripture tab */
+export interface Passage {
+    id?: string
+    tabId?: string
+    reference?: any
+}
+
 /** the passage last put on screen, wherever the operator has browsed to since */
-export const screenScripture = writable<{ id?: string; reference?: any } | null>(null)
+export const screenScripture = writable<Passage | null>(null)
+/** on its way to the screen */
+let goingUp: Passage | null = null
 
-export async function playScripture() {
+/** the passage picked in the Scripture tab */
+export function pickedPassage(): Passage {
+    return clone({ ...get(activeScripture), tabId: get(drawerTabsData).scripture?.activeSubTab || "" })
+}
+
+/** This passage is the one on the screen. After a restart nobody knows which one is, and then it counts as yes. */
+export function passageIsUp(passage: Passage = pickedPassage()): boolean {
+    if (!goingUp && !outputIsScripture()) return false
+    const up = goingUp || get(screenScripture)
+    if (!up?.reference?.book) return true
+    if (up.tabId && passage.tabId && up.tabId !== passage.tabId) return false
+    return passageKey(passage) === passageKey(up)
+}
+export function passageKey({ reference }: Passage) {
+    return JSON.stringify([String(reference?.book), (reference?.chapters || []).map(String), (reference?.verses || []).map((a) => a.map(String).sort())])
+}
+
+export async function playScripture(source: Passage = pickedPassage()) {
     if (get(outLocked)) return
-    const played = clone(get(activeScripture))
 
-    const biblesContent = await getActiveScripturesContent()
-    if (!biblesContent?.length || !biblesContent[0]) return
+    goingUp = source
+    try {
+        const prepared = await prepareScripture(source)
+        if (!get(outLocked)) prepared?.send()
+    } finally {
+        if (goingUp === source) goingUp = null
+    }
+}
+
+/** a saved Bible answers at once and an online one later, and both throw for a book or chapter they lack */
+async function orNull<T>(find: () => T) {
+    try {
+        return await find()
+    } catch {
+        return null
+    }
+}
+
+/** Next or previous from the passage on the screen, while the operator is looking at another one. False when there is nowhere to go. */
+export async function stepFromScreen(back: boolean): Promise<boolean> {
+    const up = get(screenScripture)
+    const { reference, tabId } = up || {}
+    const chapter = Number(reference?.chapters?.[reference.chapters.length - 1])
+    const verses = sortScriptureSelection(reference?.verses?.[reference.verses.length - 1] || [])
+    const from = verses[back ? 0 : verses.length - 1]
+    if (!up?.id || !tabId || !chapter || !from) return false
+
+    const versions = get(scriptures)[tabId]?.collection?.versions || [tabId]
+    const instances = (await Promise.all(versions.map(loadJsonBible))).filter(Boolean) as BibleInstance[]
+    const Books = await Promise.all(instances.map((a) => orNull(() => a.getBook(reference.book))))
+    // every verse of a chapter, a long one as its parts
+    const versesOf = async (number: number): Promise<string[]> => {
+        const chapters = (await Promise.all(Books.map((book) => orNull(() => book?.getChapter(number))))).filter(Boolean) as ChapterInstance[]
+        const parts = chapters.map((a) => Object.keys(getSplittedVerses(Object.fromEntries(a.data.verses.map((v) => [`${v.number}`, a.getVerse(v.number).getHTML() || ""])))))
+        // the first version decides which verses there are, the longest how many parts each has
+        return (chapters[0]?.data.verses || []).flatMap((v) => parts.map((ids) => ids.filter((id) => getVerseIdParts(id).id === Number(v.number))).reduce((a, b) => (b.length > a.length ? b : a), []))
+    }
+
+    const here = await versesOf(chapter)
+    const same = here.findIndex((id) => id === String(from))
+    const index = same > -1 ? same : here.findIndex((id) => getVerseIdParts(id).id === getVerseIdParts(from).id)
+    if (index < 0) return false
+
+    let target = { chapter, verse: here[index + (back ? -1 : 1)] }
+    if (!target.verse) {
+        const other = chapter + (back ? -1 : 1)
+        const there = other > 0 ? await versesOf(other) : []
+        target = { chapter: other, verse: there[back ? there.length - 1 : 0] }
+    }
+    if (!target.verse) return false
+
+    await playScripture({ id: up.id, tabId, reference: { book: reference.book, chapters: [target.chapter], verses: [[target.verse]] } })
+    return true
+}
+
+/** A passage ready to go up: what the screen would hold, and what puts it there. */
+export async function prepareScripture(source: Passage = pickedPassage()): Promise<{ name: string; slide: OutSlide; background: OutBackground | null; send: () => void } | null> {
+    const loaded = await getActiveScripturesContent(null, source)
+    if (!loaded?.[0]) return null
+    const biblesContent: BibleContent[] = loaded
 
     const selectedChapters = biblesContent[0].chapters || []
     const selectedVerses = biblesContent[0].activeVerses || []
 
-    const { slides, attributions, slideDynamicValues } = await getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses }, true)
+    const { slides, attributions, slideDynamicValues } = await getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses, source }, true)
 
     const fullReferenceRange = buildFullReferenceRange(selectedChapters, selectedVerses)
     // include every selected chapter/verse in the displayed reference label
@@ -320,77 +403,78 @@ export async function playScripture() {
     const showSplitSuffix = get(scriptureSettings).splitLongVersesSuffix
     const value = `${id}${showSplitSuffix && subverse ? getVersePartLetter(subverse) : ""}`
 
-    // scripture usage history
-    scriptureHistory.update((a) => {
-        const tabId = get(drawerTabsData).scripture?.activeSubTab || ""
-        const tabData = get(scriptures)[tabId]
-        const version = tabData?.customName || tabData?.name || biblesContent[0].version || ""
+    const categoryId = source.tabId || ""
+    const passage = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()
 
-        const newItem = {
-            tabId, // can be a collection
-            version,
-            id: biblesContent[0].id,
-            book: biblesContent[0].bookId,
-            chapter: biblesContent[0].chapters[0],
-            verse: selectedVerses[0],
-            reference: `${biblesContent[0].book} ${fullReferenceRange || `${biblesContent[0].chapters[0]}:${value}`}`.trim(),
-            text: getSplittedVerses(biblesContent[0].verses?.[0])[selectedVerses[0]?.[0]] || biblesContent[0].verses[selectedVerses[0]?.[0]] || ""
-        }
-        // WIP multiple verses, play from another version
-
-        const existingIndex = a.findIndex((a) => JSON.stringify(a) === JSON.stringify(newItem))
-        if (existingIndex > -1) a.splice(existingIndex, 1)
-        a.push(newItem)
-
-        return a
-    })
-
-    const templateId = getScriptureTemplateId()
-    const _template = new TemplateHelper(templateId)
-
-    const outputIsScripture = getFirstActiveOutput()?.out?.slide?.id === "temp"
-    if (!outputIsScripture) {
-        // trigger action activation
-        customActionActivation("scripture_start")
-        // trigger template action(s)
-        _template.runActions()
-    }
-
+    const _template = new TemplateHelper(getScriptureTemplateId())
     const attributionString = getMergedAttribution(biblesContent, attributions)
     const includeCount = 3
-
     const settings = { backgroundColor: _template.getSetting("backgroundColor") }
-
     const tempItems: Item[] = slides[0] || []
-    const categoryId = get(drawerTabsData).scripture?.activeSubTab || ""
 
     const [previousSlides, nextSlides] = await Promise.all([getPreviousSlides(), getNextSlides()])
+    const slide: OutSlide = { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0] } as OutSlide
 
-    setOutput("slide", { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0] })
-    screenScripture.set(played)
-
-    // track
-    const reference = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()
-    biblesContent.forEach((translation) => {
-        if (!translation) return
-        const name = translation.version || ""
-        const apiId = translation.isApi ? get(scriptures)[translation.id]?.id || translation.id || "" : null
-        if (name || apiId) trackScriptureUsage(name, apiId, reference)
-    })
-
+    // template background, in the style's media "fit"
+    let background: OutBackground | null = null
     const templateBackground = _template.getSetting("backgroundPath")
+    if (templateBackground) {
+        const currentStyle = get(styles)[getFirstActiveOutput()?.style || ""] || {}
+        background = { path: templateBackground, loop: true, muted: true, ...getMediaStyle(get(media)[templateBackground], currentStyle) }
+    }
 
-    // play template background
-    if (!templateBackground) return
+    return { name: passage, slide, background, send }
 
-    // get style (for media "fit")
-    const currentOutput = getFirstActiveOutput()
-    const currentStyle = get(styles)[currentOutput?.style || ""] || {}
+    function send() {
+        addToHistory()
 
-    const mediaStyle = getMediaStyle(get(media)[templateBackground], currentStyle)
-    setOutput("background", { path: templateBackground, loop: true, muted: true, ...mediaStyle })
+        if (!outputIsScripture()) {
+            // trigger action activation
+            customActionActivation("scripture_start")
+            // trigger template action(s)
+            _template.runActions()
+        }
 
-    ///
+        setOutput("slide", clone(slide))
+        screenScripture.set(source)
+
+        // track
+        biblesContent.forEach((translation) => {
+            if (!translation) return
+            const name = translation.version || ""
+            const apiId = translation.isApi ? get(scriptures)[translation.id]?.id || translation.id || "" : null
+            if (name || apiId) trackScriptureUsage(name, apiId, passage)
+        })
+
+        if (background) setOutput("background", clone(background))
+    }
+
+    // scripture usage history
+    function addToHistory() {
+        scriptureHistory.update((a) => {
+            const tabId = categoryId
+            const tabData = get(scriptures)[tabId]
+            const version = tabData?.customName || tabData?.name || biblesContent[0].version || ""
+
+            const newItem = {
+                tabId, // can be a collection
+                version,
+                id: biblesContent[0].id,
+                book: biblesContent[0].bookId,
+                chapter: biblesContent[0].chapters[0],
+                verse: selectedVerses[0],
+                reference: `${biblesContent[0].book} ${fullReferenceRange || `${biblesContent[0].chapters[0]}:${value}`}`.trim(),
+                text: getSplittedVerses(biblesContent[0].verses?.[0])[selectedVerses[0]?.[0]] || biblesContent[0].verses[selectedVerses[0]?.[0]] || ""
+            }
+            // WIP multiple verses, play from another version
+
+            const existingIndex = a.findIndex((a) => JSON.stringify(a) === JSON.stringify(newItem))
+            if (existingIndex > -1) a.splice(existingIndex, 1)
+            a.push(newItem)
+
+            return a
+        })
+    }
 
     async function getPreviousSlides() {
         const lowestIndex = getVerseId([...selectedVerses[0]].sort((a, b) => getVerseId(a) - getVerseId(b))[0])
@@ -398,7 +482,7 @@ export async function playScripture() {
         const promises: any[] = []
         for (let i = 1; i <= includeCount; i++) {
             const verseIndex = lowestIndex - i
-            promises.push(getScriptureSlidesNew({ biblesContent: biblesContent!, selectedChapters, selectedVerses: [[verseIndex]] }, true, true).then((res) => res.slides[0]))
+            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source }, true, true).then((res) => res.slides[0]))
         }
 
         return Promise.all(promises)
@@ -409,7 +493,7 @@ export async function playScripture() {
         const promises: any[] = []
         for (let i = 1; i <= includeCount; i++) {
             const verseIndex = highestIndex + i
-            promises.push(getScriptureSlidesNew({ biblesContent: biblesContent!, selectedChapters, selectedVerses: [[verseIndex]] }, true, true).then((res) => res.slides[0]))
+            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source }, true, true).then((res) => res.slides[0]))
         }
 
         return Promise.all(promises)
@@ -807,7 +891,7 @@ export async function getScriptureSlidesNew(data: any, onlyOne = false, disableR
     const selectedChapters = data.selectedChapters as number[]
     const selectedVerses = data.selectedVerses as (number | string)[][]
     // const biblesContent = (data.biblesContent || []).filter(Boolean) as BibleContent[]
-    const biblesContent = (await getActiveScripturesContent(selectedVerses)) || []
+    const biblesContent = (await getActiveScripturesContent(selectedVerses, data.source)) || []
     if (!biblesContent?.length || !biblesContent[0]) return { slides: [], groupNames: [], attributions: [], slideDynamicValues: [] }
 
     const totalVerses = selectedVerses.reduce((sum, chapterVerses) => sum + (chapterVerses?.length || 0), 0)

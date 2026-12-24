@@ -1,11 +1,13 @@
 <script lang="ts">
+    import { clickToScreen, withBackground } from "../../../scriptural/previewFirst"
     import { uid } from "uid"
     import type { ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import { Main } from "../../../../types/IPC/Main"
     import type { ClickEvent, FileFolder } from "../../../../types/Main"
+    import type { MediaType } from "../../../../types/Show"
     import { requestMain } from "../../../IPC/main"
     import { addProjectItem } from "../../../converters/project"
-    import { activeDrawerTab, activeEdit, activeFocus, activeMediaTagFilter, activePopup, activeShow, audioFolders, cloudSyncData, drawerTabsData, focusMode, isOptimizedMode, labelsDisabled, media, mediaFolders, mediaOptions, openedMediaFolders, outLocked, outputs, popupData, providerConnections, selectAllMedia, selected, sorted, special, styles } from "../../../stores"
+    import { activeDrawerTab, activeEdit, activeFocus, activeMediaTagFilter, activePopup, activeShow, audioFolders, cloudSyncData, drawerTabsData, focusMode, isOptimizedMode, labelsDisabled, media, mediaFolders, mediaOptions, openedMediaFolders, outputs, popupData, providerConnections, selectAllMedia, selected, sorted, special, styles } from "../../../stores"
     import Icon from "../../helpers/Icon.svelte"
     import T from "../../helpers/T.svelte"
     import { clone, keysToID, sortFilenames } from "../../helpers/array"
@@ -141,9 +143,12 @@
 
     let inputsTab = $drawerTabsData.media?.openedSubSubTab?.cameras || "cameras"
     function clickInput(e: any, item: any, type: string) {
-        if ($outLocked || e.ctrlKey || e.metaKey) return
-        if (currentOutput?.out?.background?.id === item.id) clearBackground()
-        else setOutput("background", { name: item.name, id: item.id, cameraGroup: item.group || item.cameraGroup, type })
+        if (e.ctrlKey || e.metaKey) return
+
+        const background = { name: item.name, id: item.id, cameraGroup: item.group || item.cameraGroup, type: type as MediaType }
+        const isUp = () => currentOutput?.out?.background?.id === item.id
+        const removes = isUp()
+        clickToScreen(e, { key: "input:" + item.id, name: item.name || "", removes, change: withBackground(removes ? null : background), send: () => (isUp() ? clearBackground() : setOutput("background", background)) })
     }
 
     let onlineTab = $drawerTabsData.media?.openedSubSubTab?.online || "scriptural"

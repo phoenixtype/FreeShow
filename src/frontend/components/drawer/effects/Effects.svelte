@@ -1,6 +1,7 @@
 <script lang="ts">
+    import { clickToScreen, previewed, previewFirst, withLayer } from "../../../scriptural/previewFirst"
     import { onMount } from "svelte"
-    import { activeEdit, activePage, activeShow, effects, mediaOptions, outLocked, outputs, styles } from "../../../stores"
+    import { activeEdit, activePage, activeShow, effects, mediaOptions, outputs, styles } from "../../../stores"
     import { addProjectItem } from "../../../converters/project"
     import T from "../../helpers/T.svelte"
     import { clone, keysToID, sortByName } from "../../helpers/array"
@@ -58,7 +59,7 @@
                     class="context #effect_card{effect.isDefault ? '_default' : ''}"
                     resolution={{ width: 16, height: 9 }}
                     preview={$activePage === "edit" ? $activeEdit.type === "effect" && $activeEdit.id === effect.id : $activeShow?.type === "effect" && $activeShow?.id === effect.id}
-                    outlineColor={findMatchingOut(effect.id, $outputs)}
+                    outlineColor={$previewed?.key === "effect:" + effect.id ? "var(--connected)" : findMatchingOut(effect.id, $outputs)}
                     active={findMatchingOut(effect.id, $outputs) !== null}
                     label={effect.name}
                     renameId="effect_{effect.id}"
@@ -66,13 +67,14 @@
                     color={effect.color}
                     showPlayOnHover
                     on:click={(e) => {
-                        if ($outLocked || e.ctrlKey || e.metaKey) return
+                        if (e.ctrlKey || e.metaKey) return
                         if (e.target?.closest?.(".edit") || e.target?.closest?.(".icons")) return
 
-                        setOutput("effects", effect.id, true)
+                        const isActive = findMatchingOut(effect.id, $outputs) !== null
+                        clickToScreen(e, { key: "effect:" + effect.id, name: effect.name || "", removes: isActive, change: withLayer("effects", effect.id, !isActive), send: () => setOutput("effects", effect.id, true) })
                     }}
                     on:dblclick={(e) => {
-                        if (e.ctrlKey || e.metaKey) return
+                        if ($previewFirst || e.ctrlKey || e.metaKey) return
                         if (e.target?.closest?.(".edit") || e.target?.closest?.(".icons")) return
 
                         addProjectItem({ id: effect.id, name: effect.name || "", type: "effect" })

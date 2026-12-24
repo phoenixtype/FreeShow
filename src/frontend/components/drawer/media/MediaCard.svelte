@@ -1,8 +1,9 @@
 <script lang="ts">
+    import { clickToScreen, previewed, previewFirst, withBackground } from "../../../scriptural/previewFirst"
     import { derived } from "svelte/store"
     import type { ContentFile, ContentProviderId } from "../../../../electron/contentProviders/base/types"
     import type { MediaStyle } from "../../../../types/Main"
-    import type { ShowType } from "../../../../types/Show"
+    import type { MediaType, ShowType } from "../../../../types/Show"
     import { addProjectItem } from "../../../converters/project"
     import { activeShow, customMessageCredits, media, mediaOptions, mediaTags, outLocked, outputs, photoApiCredits, styles } from "../../../stores"
     import { translateText } from "../../../utils/language"
@@ -109,35 +110,43 @@
 
     let wait = false
     function click(e: any) {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || $outLocked || wait || iconClicked) return
+        if (e.ctrlKey || e.metaKey || e.shiftKey || iconClicked) return
 
         // don't hide again when double clicking
-        wait = true
-        setTimeout(() => {
-            wait = false
-        }, 800)
+        if (!$previewFirst) {
+            if ($outLocked || wait) return
+            wait = true
+            setTimeout(() => {
+                wait = false
+            }, 800)
+        }
 
-        const activeOutputs = getAllActiveOutputs()
+        const removes = isOutputted()
+        const background = removes ? null : getBackground(getFirstActiveOutput()?.style)
+        clickToScreen(e, { key: "media:" + path, name: displayName, removes, change: withBackground(background), send: play })
+    }
 
-        const isActive = activeOutputs.some((a) => (a.out?.background?.path || a.out?.background?.id) === path)
-        if (isActive) {
+    function isOutputted() {
+        return getAllActiveOutputs().some((a) => (a.out?.background?.path || a.out?.background?.id) === path)
+    }
+
+    function getBackground(styleId: string | undefined) {
+        const videoType = getMediaLayerType(path, mediaStyle)
+        const loop = contentProvider || videoType === "foreground" ? false : true
+        const muted = videoType === "background" ? true : false
+        return { path, type: type as MediaType, loop, muted, startAt: 0, ...getMediaStyle($media[path], $styles[styleId || ""]), ignoreLayer: videoType === "foreground" }
+    }
+
+    function play() {
+        if (isOutputted()) {
             clearBackground()
             return
         }
 
-        let videoType = getMediaLayerType(path, mediaStyle)
-        let loop = contentProvider || videoType === "foreground" ? false : true
-        let muted = videoType === "background" ? true : false
-
-        const ignoreLayer = videoType === "foreground"
-        if (ignoreLayer) clearSlide(true)
+        if (getMediaLayerType(path, mediaStyle) === "foreground") clearSlide(true)
 
         // get style per output
-        activeOutputs.forEach((output) => {
-            const currentOutputStyle = $styles[output.style || ""]
-            const currentMediaStyle = getMediaStyle($media[path], currentOutputStyle)
-            setOutput("background", { path, type, loop, muted, startAt: 0, ...currentMediaStyle, ignoreLayer }, false, output.id)
-        })
+        getAllActiveOutputs().forEach((output) => setOutput("background", getBackground(output.style), false, output.id))
 
         // unsplash requires the download to be triggered when using their images
         if (credits && credits.type === "unsplash" && credits.trigger_download) {
@@ -149,7 +158,7 @@
     }
 
     function dblclick(e: any) {
-        if (e.ctrlKey || e.metaKey || iconClicked) return
+        if ($previewFirst || e.ctrlKey || e.metaKey || iconClicked) return
 
         // add to project
         const data = { id: path, name, type: getMediaType(path.slice(path.lastIndexOf(".") + 1, path.length)) }
@@ -215,7 +224,7 @@
         mode={$mediaOptions.mode}
         width={100}
         preview={$activeShow?.id === path}
-        outlineColor={findMatchingOut(path, $outputs)}
+        outlineColor={$previewed?.key === "media:" + path ? "var(--connected)" : findMatchingOut(path, $outputs)}
         active={findMatchingOut(path, $outputs) !== null}
         label={displayName}
         title={contentProvider ? "" : path}

@@ -24,7 +24,8 @@
     import TextInput from "../../inputs/TextInput.svelte"
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
-    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, playScripture, sanitizeVerseText, scriptureDrawerOpen, scriptureRangeSelect, sortScriptureSelection, splitText, swapPreviewBible } from "./scripture"
+    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, passageIsUp, playScripture, sanitizeVerseText, screenScripture, scriptureDrawerOpen, scriptureRangeSelect, sortScriptureSelection, splitText, stepFromScreen, swapPreviewBible } from "./scripture"
+    import { presentPicked, previewFirst, previewPicked } from "../../../scriptural/previewFirst"
 
     export let active: string | null
     export let searchValue: string
@@ -168,6 +169,12 @@
     }
 
     $: isActiveInOutput = outputIsScripture($outputs)
+    // picking a verse only shows it in the drawer: the screen can hold another one
+    $: isPickedUp = [passageIsUp({ ...$activeScripture, tabId: activeScriptureId }), $outputs, $screenScripture][0]
+    // the verse on the screen is marked in the list
+    $: up = isActiveInOutput ? $screenScripture?.reference : null
+    $: upChapter = up && String(up.book) === String(activeReference.book) ? (up.chapters || []).map(String).indexOf(String(activeReference.chapters[activeReference.chapters.length - 1])) : -1
+    $: upVerses = ((upChapter > -1 && up?.verses?.[upChapter]) || []).map(String) as string[]
 
     type Reference = {
         book: number | string | null
@@ -436,7 +443,7 @@
             })
         }
 
-        if (playWhenLoaded) setTimeout(playScripture)
+        if (playWhenLoaded) present()
         playWhenLoaded = false
     }
 
@@ -591,8 +598,10 @@
         if (!firstPart) return
 
         const next = selectedChapters.map((chapter, index) => (index === selectedChapters.length - 1 ? [firstPart.id] : chapter))
+        // only when the whole verse is what the screen has: a verse that was just picked stays off it
+        const wasUp = isActiveInOutput && passageIsUp({ tabId: activeScriptureId, reference: { ...activeReference, verses: selectedChapters } })
         openVerse(next)
-        if (isActiveInOutput) setTimeout(playScripture)
+        if (wasUp) present()
     }
 
     $: if ($activeTriggerFunction === "scripture_selectAll") selectAllVerses()
@@ -605,9 +614,26 @@
         setTimeout(() => (activeReference = activeReference))
     }
 
+    /// PREVIEW ///
+
+    // after the selection has reached the store
+    function present() {
+        setTimeout(presentPicked)
+    }
+
+    let previewTimeout: NodeJS.Timeout | null = null
+    function previewSoon(delay = 250) {
+        if (previewTimeout) clearTimeout(previewTimeout)
+        previewTimeout = null
+        if (!$previewFirst) return
+        previewTimeout = setTimeout(previewPicked, delay)
+    }
+
     /// SEARCH ///
 
     $: if (searchValue.length) referenceSearch()
+    // a reference that is typed is previewed like one that is clicked
+    $: if (searchValue.length && $activeScripture) previewSoon()
 
     let selectAllTimeout: NodeJS.Timeout | null = null
     let freezeTimeout: NodeJS.Timeout | null = null
@@ -916,7 +942,7 @@
                 const enterSwapped = $scriptureSettings.enterSwapped
                 const ctrlKey = e.ctrlKey || e.metaKey
                 if (enterSwapped ? !ctrlKey : ctrlKey) {
-                    playScripture()
+                    present()
                     ;(document.activeElement as any)?.blur()
                 } else {
                     createScriptureShow()
@@ -929,7 +955,7 @@
 
             // Ctrl+Enter to play
             if (e.target?.closest?.(".edit")) return
-            if (e.ctrlKey || e.metaKey) playScripture()
+            if (e.ctrlKey || e.metaKey) present()
             return
         }
 
@@ -956,7 +982,8 @@
         if (ctrlKey === "r") {
             if (!isActiveInOutput) return
             e.preventDefault()
-            playScripture()
+            // the passage on the screen again, not the one being looked at
+            playScripture($screenScripture?.reference?.book ? $screenScripture : undefined)
             return
         }
 
@@ -988,6 +1015,12 @@
     $: if ($activeTriggerFunction === "scripture_next") _moveSelection(false)
     $: if ($activeTriggerFunction === "scripture_previous") _moveSelection(true)
     async function _moveSelection(moveLeft: boolean) {
+        // the operator is looking elsewhere: the screen steps on from its own verse, and their place stays
+        if (isActiveInOutput && !passageIsUp()) {
+            await stepFromScreen(moveLeft)
+            return
+        }
+
         if (!activeReference.book) return
 
         // WIP this seems like duplicated code
@@ -1012,7 +1045,7 @@
 
                     await wait(1) // this fixes API next not changing selection
                     openVerse([newSelection])
-                    if (isActiveInOutput) setTimeout(playScripture)
+                    if (isActiveInOutput) present()
                     return
                 } else if (newIndex < 0 || newIndex + selectionCount - 1 >= splittedVerses.length) {
                     // Need to move to next/previous chapter or book
@@ -1055,7 +1088,7 @@
 
         openBook(newSelection.book, newSelection.chapters, [newSelection.verses])
 
-        if (isActiveInOutput) setTimeout(playScripture)
+        if (isActiveInOutput) present()
     }
 
     $: reference = getReference({ data, activeReference })
@@ -1223,13 +1256,16 @@
                                     class:showAllText={$resized.rightPanelDrawer <= 5}
                                     class:showAllVersions={$scriptureSettings.showAllVersions}
                                     class:isActive
+                                    class:isUp={upVerses.includes(content.id) || upVerses.includes(id.toString())}
                                     class:collection-verse={isCollection && $scriptureMode !== "grid"}
                                     data-title="{text}<br><br>{translateText('tooltip.scripture')}"
                                     draggable="true"
                                     on:mousedown={(e) => openVerse(updateVersesSelection(e, content.id))}
-                                    on:click={(e) => openVerse(updateVersesSelection(e, content.id, true))}
-                                    on:click={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? playScripture() : false)}
-                                    on:dblclick={(e) => (isActiveInOutput && !e.ctrlKey && !e.metaKey ? false : playScripture())}
+                                    on:click={(e) => {
+                                        openVerse(updateVersesSelection(e, content.id, true))
+                                        previewSoon(0)
+                                    }}
+                                    on:dblclick={(e) => (e.ctrlKey || e.metaKey ? null : present())}
                                     role="none"
                                 >
                                     <span class="v" style={endNumber && subverse && showSuffixInPicker ? "width: 60px;" : ""}
@@ -1325,16 +1361,16 @@
 {:else if $scriptureMode !== "grid" || $resized.rightPanelDrawer > 5}
     <FloatingInputs>
         {#if isActiveInOutput}
-            <MaterialButton disabled={activeReference.book?.toString() === "1" && !!activeReference.chapters?.find((a) => a.toString() === "1") && !!activeReference.verses[0]?.find((a) => a?.toString() === "1")} title="{translateText('preview._previous_slide')} [Ctrl+Arrow Left]" on:click={() => _moveSelection(true)}>
+            <MaterialButton disabled={!!isPickedUp && activeReference.book?.toString() === "1" && !!activeReference.chapters?.find((a) => a.toString() === "1") && !!activeReference.verses[0]?.find((a) => a?.toString() === "1")} title="{translateText('preview._previous_slide')} [Ctrl+Arrow Left]" on:click={() => _moveSelection(true)}>
                 <Icon size={1.3} id="previous" />
             </MaterialButton>
-            <MaterialButton disabled={activeReference.book?.toString() === books?.length.toString() && activeReference.chapters?.includes(chapters ? chapters.length : 1) && activeReference.verses[0]?.includes(verses ? verses.length : 1)} title="{translateText('preview._next_slide')} [Ctrl+Arrow Right]" on:click={() => _moveSelection(false)}>
+            <MaterialButton disabled={!!isPickedUp && activeReference.book?.toString() === books?.length.toString() && activeReference.chapters?.includes(chapters ? chapters.length : 1) && activeReference.verses[0]?.includes(verses ? verses.length : 1)} title="{translateText('preview._next_slide')} [Ctrl+Arrow Right]" on:click={() => _moveSelection(false)}>
                 <Icon size={1.3} id="next" />
             </MaterialButton>
         {/if}
 
-        <MaterialButton disabled={$outLocked} title={isActiveInOutput ? "preview._update [Ctrl+R]" : "menu._title_display"} on:click={playScripture}>
-            <Icon size={isActiveInOutput ? 1.1 : 1.3} id={isActiveInOutput ? "refresh" : "play"} white={!isActiveInOutput} />
+        <MaterialButton disabled={$outLocked} title={isPickedUp ? "preview._update [Ctrl+R]" : "preview.go_live"} on:click={present}>
+            <Icon size={isPickedUp ? 1.1 : 1.3} id={isPickedUp ? "refresh" : "play"} white={!isPickedUp} />
         </MaterialButton>
 
         <div class="divider" />
@@ -1563,6 +1599,10 @@
     }
 
     /* Collection multi-version display */
+    .main .verses span.verse.isUp {
+        box-shadow: inset 4px 0 0 var(--disconnected);
+    }
+
     .verse.collection-verse {
         display: block !important;
         flex: none !important;

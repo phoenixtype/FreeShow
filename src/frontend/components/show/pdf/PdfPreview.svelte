@@ -1,9 +1,11 @@
 <script lang="ts">
+    import { clickToScreen, previewed } from "../../../scriptural/previewFirst"
     import { getDocument, GlobalWorkerOptions, type PDFDocumentLoadingTask } from "pdfjs-dist"
     import { onDestroy, onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
+    import type { OutSlide } from "../../../../types/Show"
     import { sendMain } from "../../../IPC/main"
-    import { activePopup, activeProject, focusMode, labelsDisabled, outLocked, outputs, pdfImports, popupData, projects, slidesOptions, styles } from "../../../stores"
+    import { activePopup, activeProject, focusMode, labelsDisabled, outputs, pdfImports, popupData, projects, slidesOptions, styles } from "../../../stores"
     import { triggerClickOnEnterSpace } from "../../../utils/clickable"
     import { newToast, wait } from "../../../utils/common"
     import { translateText } from "../../../utils/language"
@@ -43,10 +45,15 @@
     $: output = { color: $outputs[activeOutput].color }
 
     function outputPdf(e: any, page: number) {
-        if ($outLocked || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return
 
-        let name = show.name || removeExtension(getFileName(path))
-        setOutput("slide", { type: "pdf", id: path, page, pages: pageCount, name })
+        const name = show.name || removeExtension(getFileName(path))
+        const slide = { type: "pdf" as const, id: path, page, pages: pageCount, name }
+        clickToScreen(e, { key: `pdf:${path}:${page}`, name: `${name}, ${page + 1}`, change: (out) => ({ ...out, slide, background: null }), send: () => playPage(slide) })
+    }
+
+    function playPage(slide: OutSlide) {
+        setOutput("slide", slide)
 
         clearBackground()
 
@@ -195,7 +202,7 @@
 
 <div class="grid">
     {#each { length: pageCount } as _page, i}
-        <div id={"id_" + getId(path) + "_" + i} class="main" class:active={active === i} style="{output?.color ? 'outline: 2px solid ' + output.color + ';' : ''}width: {100 / (pageCount > 1 ? $slidesOptions.columns : 1)}%;">
+        <div id={"id_" + getId(path) + "_" + i} class="main" class:active={active === i} style="{$previewed?.key === `pdf:${path}:${i}` ? 'outline: 2px solid var(--connected);outline-offset: -1px;' : output?.color ? 'outline: 2px solid ' + output.color + ';' : ''}width: {100 / (pageCount > 1 ? $slidesOptions.columns : 1)}%;">
             <!-- icons -->
             <div class="icons">
                 {#if timer}

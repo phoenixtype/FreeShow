@@ -1,6 +1,8 @@
 <script lang="ts">
+    import type { OutSlide } from "../../../types/Show"
+    import { previewed, previewFirst, previewSlide, slideKey, slideName } from "../../scriptural/previewFirst"
     import { onDestroy, onMount } from "svelte"
-    import { activeEdit, activeFocus, activePage, activePopup, alertMessage, cachedShowsData, categories, focusMode, groups, lessonsLoaded, notFound, outLocked, outputs, outputSlideCache, showsCache, slidesOptions, special, templates } from "../../stores"
+    import { activeEdit, activeFocus, activePage, activePopup, alertMessage, cachedShowsData, categories, focusMode, groups, lessonsLoaded, notFound, outputs, outputSlideCache, showsCache, slidesOptions, special, templates } from "../../stores"
     import { hasNewerUpdate, wait } from "../../utils/common"
     import { getAccess } from "../../utils/profile"
     import { videoExtensions } from "../../values/extensions"
@@ -8,7 +10,7 @@
     import { loadCustomFonts } from "../helpers/fonts"
     import { history } from "../helpers/history"
     import { encodeFilePath, getExtension } from "../helpers/media"
-    import { getActiveOutputs, refreshOut, setOutput } from "../helpers/output"
+    import { getActiveOutputs, setOutput } from "../helpers/output"
     import { getCachedShow } from "../helpers/show"
     import { checkActionTrigger, getFewestOutputLines, getFewestOutputLinesReveal, getItemWithMostLines, updateOut } from "../helpers/showActions"
     import { _show } from "../helpers/shows"
@@ -95,8 +97,55 @@
     let disableAutoScroll = false
     function slideClick(e: any, index: number) {
         // TODO: duplicate function of "preview:126 - updateOut"
-        if ($outLocked || e.ctrlKey || e.metaKey || e.shiftKey) return
+        if (e.ctrlKey || e.metaKey || e.shiftKey) return
 
+        const slide = slideToPlay(index)
+        const checked = $previewFirst ? slide : null
+        previewSlide(e, slide, slideName(slide), () => playSlide(e, index, checked))
+    }
+
+    /** the slide as a click plays it: one that is up already goes on to its next lines */
+    function slideToPlay(index: number): OutSlide {
+        const slideRef = _show(showId).layouts([activeLayout]).ref()[0] || []
+        // get line
+        let outputId = getActiveOutputs($outputs, true, true, true)[0]
+        let currentOutput = $outputs[outputId] || {}
+        let outSlide = currentOutput.out?.slide || null
+        let amountOfLinesToShow = getFewestOutputLines()
+        let showSlide = _show(showId).slides([slideRef[index]?.id]).get()?.[0]
+        let line = 0
+        if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && amountOfLinesToShow > 0) {
+            line = (outSlide.line || 0) + amountOfLinesToShow
+
+            let slideLines = showSlide ? getItemWithMostLines(showSlide) : 0
+            // loop back to line start
+            if (line >= slideLines) line = 0
+        }
+
+        // get item click reveal
+        const clickRevealItems = Array.isArray(showSlide?.items) ? showSlide.items.filter((a) => a?.clickReveal) : []
+        const isRevealed = clickRevealItems.length ? !!outSlide?.itemClickReveal : true
+        let itemClickReveal = false
+        if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && clickRevealItems.length) {
+            // WIP this does not toggle on click
+            itemClickReveal = true
+        }
+
+        // get lines reveal
+        const linesRevealItems = Array.isArray(showSlide?.items) ? showSlide.items.filter((a) => a?.lineReveal) : []
+        let revealCount = outSlide?.revealCount ?? 0
+        if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && linesRevealItems.length && isRevealed) {
+            revealCount++
+
+            // loop back to start
+            let maxLines = getItemWithMostLines({ items: linesRevealItems })
+            if (revealCount > maxLines) revealCount = 0
+        } else revealCount = 0
+        return { id: showId, layout: activeLayout, index, line, revealCount, itemClickReveal }
+    }
+
+    // a slide that was checked in the preview goes up just as it was there
+    function playSlide(e: any, index: number, checked: OutSlide | null) {
         customActionActivation("slide_click")
 
         let slideRef = _show(showId).layouts([activeLayout]).ref()[0] || []
@@ -105,42 +154,7 @@
         checkActionTrigger(data, index)
         // allow custom actions to trigger first
         setTimeout(() => {
-            // get line
-            let outputId = getActiveOutputs($outputs, true, true, true)[0]
-            let currentOutput = $outputs[outputId] || {}
-            let outSlide = currentOutput.out?.slide || null
-            let amountOfLinesToShow = getFewestOutputLines()
-            let showSlide = _show(showId).slides([slideRef[index]?.id]).get()?.[0]
-            let line = 0
-            if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && amountOfLinesToShow > 0) {
-                line = (outSlide.line || 0) + amountOfLinesToShow
-
-                let slideLines = showSlide ? getItemWithMostLines(showSlide) : 0
-                // loop back to line start
-                if (line >= slideLines) line = 0
-            }
-
-            // get item click reveal
-            const clickRevealItems = Array.isArray(showSlide?.items) ? showSlide.items.filter((a) => a?.clickReveal) : []
-            const isRevealed = clickRevealItems.length ? !!outSlide?.itemClickReveal : true
-            let itemClickReveal = false
-            if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && clickRevealItems.length) {
-                // WIP this does not toggle on click
-                itemClickReveal = true
-            }
-
-            // get lines reveal
-            const linesRevealItems = Array.isArray(showSlide?.items) ? showSlide.items.filter((a) => a?.lineReveal) : []
-            let revealCount = outSlide?.revealCount ?? 0
-            if (outSlide && outSlide.id === showId && outSlide.layout === activeLayout && outSlide.index === index && linesRevealItems.length && isRevealed) {
-                revealCount++
-
-                // loop back to start
-                let maxLines = getItemWithMostLines({ items: linesRevealItems })
-                if (revealCount > maxLines) revealCount = 0
-            } else revealCount = 0
-
-            setOutput("slide", { id: showId, layout: activeLayout, index, line, revealCount, itemClickReveal })
+            setOutput("slide", checked || slideToPlay(index))
             updateOut(showId, index, slideRef, !e.altKey)
         })
 
@@ -521,7 +535,7 @@
 
                                 {#if hasMounted && (loaded || i < lazyLoader)}
                                     {#if currentSlide && (mode === "grid" || mode === "groups" || !slide.disabled) && (mode !== "groups" || currentSlide.group !== null || activeSlides[i] !== undefined)}
-                                        <Slide {showId} slide={currentSlide} show={currentShow} {layoutSlides} layoutSlide={slide} index={i} color={slide.color} output={activeSlides[i]} active={activeSlides[i] !== undefined} {endIndex} list={!gridMode} columns={$slidesOptions.columns} icons {altKeyPressed} disableThumbnails={isLessons && !loaded} centerPreview on:click={(e) => slideClick(e, i)} />
+                                        <Slide {showId} slide={currentSlide} show={currentShow} {layoutSlides} layoutSlide={slide} index={i} color={slide.color} output={activeSlides[i]} active={activeSlides[i] !== undefined} isPreviewed={$previewed?.key === slideKey({ id: showId, layout: activeLayout, index: i })} {endIndex} list={!gridMode} columns={$slidesOptions.columns} icons {altKeyPressed} disableThumbnails={isLessons && !loaded} centerPreview on:click={(e) => slideClick(e, i)} />
                                     {/if}
                                 {:else}
                                     <SkeletonSlide slide={currentSlide} index={i} color={slide.color} columns={$slidesOptions.columns} active={activeSlides[i] !== undefined} on:click={(e) => slideClick(e, i)} />

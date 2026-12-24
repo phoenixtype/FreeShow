@@ -92,7 +92,11 @@
         "tabs.search_tip": "SEPARATOR",
 
         "context.addToProject": `Enter`,
-        "media.play": `${ctrl} + Enter`
+        "media.play": `${ctrl} + Enter`,
+
+        "preview.first": "SEPARATOR",
+
+        "preview.go_live": "Enter"
     }
 </script>
 

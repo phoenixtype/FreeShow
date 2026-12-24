@@ -3,7 +3,8 @@
     import type { MediaStyle } from "../../../../types/Main"
     import type { BibleContent } from "../../../../types/Scripture"
     import type { Item } from "../../../../types/Show"
-    import { activeEdit, activePage, activeScripture, activeStyle, drawerTabsData, media, outputs, scriptureSettings, settingsTab, styles, templates } from "../../../stores"
+    import { activeEdit, activePage, activeScripture, activeStyle, drawerTabsData, media, outLocked, outputs, scriptureSettings, settingsTab, styles, templates } from "../../../stores"
+    import { presentPicked } from "../../../scriptural/previewFirst"
     import { setDefaultScriptureTemplates } from "../../../utils/createData"
     import { confirmCustom } from "../../../utils/popup"
     import { mediaExtensions } from "../../../values/extensions"
@@ -23,9 +24,12 @@
     import Media from "../../output/layers/Media.svelte"
     import Textbox from "../../slide/Textbox.svelte"
     import Zoomed from "../../slide/Zoomed.svelte"
-    import { createScriptureShow, getActiveScripturesContent, getMergedAttribution, getScriptureSlidesNew, textKeys, useOldScriptureSystem } from "../bible/scripture"
+    import { createScriptureShow, getActiveScripturesContent, getMergedAttribution, getScriptureSlidesNew, passageIsUp, screenScripture, textKeys, useOldScriptureSystem } from "../bible/scripture"
 
     export let optionsOpen: boolean
+
+    // the screen can hold another verse than the one picked here
+    $: isUp = [passageIsUp({ ...$activeScripture, tabId: activeScriptureId }), $outputs, $screenScripture][0]
 
     let biblesContent: BibleContent[] = []
     let selectedChapters: number[] = []
@@ -212,6 +216,15 @@
         {/if}
     </Zoomed>
 
+    {#if selectedVerses.length}
+        <div class="live">
+            <p class="where" class:isUp><T id={isUp ? "preview.on_screen" : "preview.not_on_screen"} /></p>
+            <MaterialButton variant="contained" icon={isUp ? "refresh" : "play"} disabled={$outLocked} title={isUp ? "preview._update" : "preview.go_live"} on:click={presentPicked}>
+                <T id={isUp ? "preview.refresh" : "preview.go_live"} />
+            </MaterialButton>
+        </div>
+    {/if}
+
     <!-- settings -->
     <div class="settings border">
         {#if optionsOpen}
@@ -315,6 +328,34 @@
         /* position: absolute; */
         width: 160%;
         inset-inline-end: 0;
+    }
+
+    .live {
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        padding: 6px 6px 0 10px;
+    }
+    .where {
+        flex: 1;
+        white-space: nowrap;
+        font-size: 0.9em;
+        opacity: 0.8;
+    }
+    .where::before {
+        content: "";
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        margin-inline-end: 6px;
+        border-radius: 50%;
+        background-color: var(--connected);
+    }
+    .where.isUp::before {
+        background-color: var(--disconnected);
     }
 
     .attributionString {

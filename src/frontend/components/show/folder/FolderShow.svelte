@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { clickToScreen, previewed, withBackground } from "../../../scriptural/previewFirst"
     import { onMount } from "svelte"
     import { Main } from "../../../../types/IPC/Main"
-    import type { ShowType } from "../../../../types/Show"
+    import type { MediaType, ShowType } from "../../../../types/Show"
     import { clearAudio } from "../../../audio/audioFading"
     import { AudioPlayer } from "../../../audio/audioPlayer"
     import { requestMain, sendMain } from "../../../IPC/main"
@@ -46,9 +47,29 @@
     $: currentOutput = getFirstActiveOutput($outputs)
     $: currentStyle = $styles[currentOutput?.style || ""] || {}
 
-    function playMedia(file: TFile) {
-        if ($outLocked) return
+    function clickFile(e: any, file: TFile) {
+        // sound has nothing to look at first
+        if (file.type === "audio") {
+            if (!$outLocked) playMedia(file)
+            return
+        }
 
+        const removes = findMatchingOut(file.path, $outputs) !== null
+        clickToScreen(e, { key: "media:" + file.path, name: file.name, removes, change: withBackground(removes ? null : getBackground(file)), send: () => playMedia(file) })
+    }
+
+    function getBackground(file: TFile) {
+        const mediaStyle = getMediaStyle($media[file.path], currentStyle)
+
+        const videoType = getMediaLayerType(file.path, mediaStyle)
+        const loop = videoType === "foreground" ? false : true
+        const muted = videoType === "background" ? true : false
+
+        const ignoreLayer = videoType === "foreground" || (videoType !== "background" && (file.type === "image" || !loop))
+        return { path: file.path, type: file.type as MediaType, loop, muted, startAt: 0, ...mediaStyle, ignoreLayer }
+    }
+
+    function playMedia(file: TFile) {
         if (file.type === "audio") {
             if (AudioPlayer.getPlaying(file.path)) clearAudio(file.path)
             else AudioPlayer.start(file.path, { name: file.name })
@@ -62,16 +83,10 @@
 
         // video/image
 
-        const mediaStyle = getMediaStyle($media[file.path], currentStyle)
+        const background = getBackground(file)
+        if (background.ignoreLayer) clearSlide(true)
 
-        let videoType = getMediaLayerType(file.path, mediaStyle)
-        let loop = videoType === "foreground" ? false : true
-        let muted = videoType === "background" ? true : false
-
-        const ignoreLayer = videoType === "foreground" || (videoType !== "background" && (file.type === "image" || !loop))
-        if (ignoreLayer) clearSlide(true)
-
-        setOutput("background", { path: file.path, type: file.type, loop, muted, startAt: 0, ...mediaStyle, ignoreLayer })
+        setOutput("background", background)
 
         startFolderTimer(path, file)
     }
@@ -84,7 +99,7 @@
     {#if folderFiles.length}
         {#each folderFiles as file}
             {@const outputted = file.type === "audio" ? [AudioPlayer.getPlaying(file.path), $playingAudio][0] : findMatchingOut(file.path, $outputs)}
-            <Card resolution={{ width: 16, height: 9 }} width={25} outlineColor={typeof outputted === "string" ? outputted : null} active={file.type === "audio" ? !!outputted : outputted !== null} label={file.name} title={file.path} icon={file.type === "audio" ? "music" : file.type} white={file.type !== "video"} showPlayOnHover checkered={file.type !== "audio"} on:click={() => playMedia(file)}>
+            <Card resolution={{ width: 16, height: 9 }} width={25} outlineColor={$previewed?.key === "media:" + file.path ? "var(--connected)" : typeof outputted === "string" ? outputted : null} active={file.type === "audio" ? !!outputted : outputted !== null} label={file.name} title={file.path} icon={file.type === "audio" ? "music" : file.type} white={file.type !== "video"} showPlayOnHover checkered={file.type !== "audio"} on:click={(e) => clickFile(e, file)}>
                 <!-- icons -->
                 <div class="icons">
                     {#if file.type === "image" && timer}

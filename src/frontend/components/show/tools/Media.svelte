@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clickToScreen, withBackground, withLayer } from "../../../scriptural/previewFirst"
     import { Main } from "../../../../types/IPC/Main"
     import type { MediaStyle } from "../../../../types/Main"
     import type { Media, MediaType, Overlay, SlideAction } from "../../../../types/Show"
@@ -183,6 +184,24 @@
             if (media) newMedia[bgPath] = media
         })
     }
+
+    function clickBackground(e: any, name: string, background: any) {
+        clickToScreen(e, { key: "media:" + background.path, name: name || "", change: withBackground(background), send: () => setOutput("background", background) })
+    }
+
+    function clickOverlay(e: any, overlay: any) {
+        const isActive = findMatchingOut(overlay.id, $outputs) !== null
+        clickToScreen(e, {
+            key: "overlay:" + overlay.id,
+            name: overlay.name || "",
+            removes: isActive,
+            change: withLayer("overlays", overlay.id, !isActive),
+            send: () => {
+                if (!isActive && Array.isArray(overlay.actions)) overlay.actions.forEach((a) => runAction(a, { source: "overlay" }))
+                setOutput("overlays", overlay.id, true)
+            }
+        })
+    }
 </script>
 
 <div class="main">
@@ -201,14 +220,12 @@
                             style="flex: 2;height: 50px;max-width: 100px;"
                             icon="play"
                             size={3}
-                            on:click={() => {
-                                if (!$outLocked) {
-                                    let style = clone(mediaStyle)
-                                    style.fit = media.data?.fit || ""
-                                    delete style.fitOptions
+                            on:click={(e) => {
+                                let style = clone(mediaStyle)
+                                style.fit = media.data?.fit || ""
+                                delete style.fitOptions
 
-                                    setOutput("background", { path: media.path, type: background.type, loop: background.loop !== false, muted: background.muted !== false, ...style })
-                                }
+                                clickBackground(e, background.name, { path: media.path, type: background.type, loop: background.loop !== false, muted: background.muted !== false, ...style })
                             }}
                         >
                             <MediaLoader name={background.name} path={media.path} thumbnailPath={media.thumbnail} type={background.type} {mediaStyle} />
@@ -246,16 +263,7 @@
 
                     <SelectElem id="media" data={{ ...background, type }} draggable>
                         <div class="media_item item context #show_media" class:active={findMatchingOut(background.path, $outputs)}>
-                            <HoverButton
-                                style="flex: 2;height: 50px;max-width: 100px;"
-                                icon="play"
-                                size={3}
-                                on:click={() => {
-                                    if (!$outLocked) {
-                                        setOutput("background", { path: background.path, type, loop: true, muted: true, ...mediaStyle })
-                                    }
-                                }}
-                            >
+                            <HoverButton style="flex: 2;height: 50px;max-width: 100px;" icon="play" size={3} on:click={(e) => clickBackground(e, background.name, { path: background.path, type, loop: true, muted: true, ...mediaStyle })}>
                                 <MediaLoader name={background.name} path={background.path} {type} {mediaStyle} />
                             </HoverButton>
                             <p data-title={background.path}>{background.name}</p>
@@ -270,19 +278,7 @@
             {#each showOverlays as overlay}
                 <SelectElem id="overlay" data={overlay.id} draggable>
                     <div class="media_item item context #show_overlay" class:active={findMatchingOut(overlay.id, $outputs) !== null}>
-                        <HoverButton
-                            style="flex: 2;height: 50px;max-width: 100px;"
-                            icon={findMatchingOut(overlay.id, $outputs) !== null ? "clear" : "play"}
-                            size={3}
-                            on:click={() => {
-                                if ($outLocked) return
-                                const isActive = findMatchingOut(overlay.id, $outputs) !== null
-                                if (!isActive) {
-                                    if (Array.isArray(overlay.actions)) overlay.actions.forEach((a) => runAction(a, { source: "overlay" }))
-                                }
-                                setOutput("overlays", overlay.id, true)
-                            }}
-                        >
+                        <HoverButton style="flex: 2;height: 50px;max-width: 100px;" icon={findMatchingOut(overlay.id, $outputs) !== null ? "clear" : "play"} size={3} on:click={(e) => clickOverlay(e, overlay)}>
                             <Zoomed {resolution} background={overlay.items?.length ? "var(--primary)" : overlay.color || "var(--primary)"} checkered={!!overlay.items?.length} center>
                                 {#each overlay.items || [] as item}
                                     <Textbox {item} ref={{ type: "overlay", id: overlay.id }} preview miniPreview />
