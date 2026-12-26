@@ -2,7 +2,7 @@
     import { createEventDispatcher } from "svelte"
     import { clearAudio } from "../../../audio/audioFading"
     import { screenCountdown } from "../../../scriptural/countdownTo"
-    import { isBlackScreen, pressLogo, toggleBlack } from "../../../scriptural/screenCovers"
+    import { isBlackScreen, isLogoScreen, pressLogo, toggleBlack } from "../../../scriptural/screenCovers"
     import { screenMessage } from "../../../scriptural/screenMessage"
     import { activePopup, activeTimers, dictionary, isFadingOut, isTimelinePlaying, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction } from "../../../stores"
     import { translateText } from "../../../utils/language"
@@ -92,6 +92,7 @@
     $: sceneCleared = isOutCleared("scene", $outputs)
 
     $: black = isBlackScreen($outputs)
+    $: logo = isLogoScreen($outputs)
 
     // audio fade out
     let audioIcon = "audio"
@@ -122,7 +123,7 @@
         <Icon id="screen" size={1.2} white />
         <span class="caption"><T id="operator.black" /></span>
     </MaterialButton>
-    <MaterialButton style="padding: 0.3em 0.6em;flex-direction: column;gap: 2px;" disabled={$outLocked} title="operator.logo [F6]" on:click={pressLogo}>
+    <MaterialButton variant={logo ? "contained" : "text"} style="padding: 0.3em 0.6em;flex-direction: column;gap: 2px;" disabled={$outLocked} title="operator.logo [F6]" on:click={pressLogo}>
         <Icon id="star" size={1.2} white />
         <span class="caption"><T id="operator.logo" /></span>
     </MaterialButton>
@@ -152,7 +153,7 @@
                 <T id="preview.restore_output" />
             </MaterialButton>
         {:else}
-            <MaterialButton style="padding: 0.42em 0.8em;" class="clearAll" disabled={$outLocked || allCleared} title="clear.all [esc]" on:click={() => clearAll(true)} red>
+            <MaterialButton style="padding: 0.42em 0.8em;" class="clearAll" disabled={$outLocked || allCleared} title="clear.all [F8]" on:click={() => clearAll(true)} red>
                 {#if $isTimelinePlaying}<span class="faded" data-title={translateText("popup.timeline")}><Icon id="timeline" white /></span>{/if}
                 <Icon id="clear" size={1.2} white />
                 <T id="clear.all" />

@@ -6,6 +6,7 @@ vi.mock("../stores", async () => {
     return { outLocked: writable(false), outputs: writable({}), overlays: writable({}), styles: writable({}) }
 })
 const { toasts, pictures, playMedia } = vi.hoisted(() => ({ toasts: [] as string[], pictures: [] as { id: string; name: string; kind: string }[], playMedia: vi.fn() }))
+vi.mock("../components/helpers/array", () => ({ clone: (value: any) => structuredClone(value) }))
 vi.mock("../utils/common", () => ({ newToast: (text: string) => toasts.push(text) }))
 vi.mock("../ai/agent/mediaLibrary", () => ({ mediaList: () => pictures }))
 vi.mock("../components/actions/apiHelper", () => ({ playMedia }))
@@ -33,12 +34,12 @@ vi.mock("../components/helpers/output", async () => {
 })
 vi.mock("../components/output/clear", async () => {
     const { setOutput } = (await import("../components/helpers/output")) as any
-    return { clearOverlays: vi.fn(() => setOutput("overlays", [])), clearSlide: vi.fn(() => setOutput("slide", null)) }
+    return { clearOverlays: vi.fn(() => setOutput("overlays", [])), clearTimers: vi.fn(() => setOutput("transition", null)) }
 })
 import { get } from "svelte/store"
-import { clearOverlays, clearSlide } from "../components/output/clear"
+import { clearOverlays } from "../components/output/clear"
 import { outLocked, outputs, overlays } from "../stores"
-import { blackScreen, isBlackScreen, overlayIsUp, pressLogo, putOverlayUp, showLogo, takeBlackOff, takeOverlayDown, toggleBlack } from "./screenCovers"
+import { blackScreen, isBlackScreen, isLogoScreen, overlayIsUp, pressLogo, putOverlayUp, showLogo, takeOverlayDown, toggleBlack } from "./screenCovers"
 
 const out = (id = "main") => (get(outputs) as any)[id].out
 const song = { id: "amazing", layout: "default", index: 2 }
@@ -64,15 +65,36 @@ describe("black", () => {
         expect(isBlackScreen()).toBe(true)
     })
 
-    it("comes off, and only when it is what is up", () => {
-        takeBlackOff()
-        expect(clearSlide).not.toHaveBeenCalled()
-        expect(out().slide).toEqual(song)
+    it("comes off to exactly what was up, on every screen", () => {
+        outputs.update((all: any) => ({ ...all, main: { ...all.main, out: { ...all.main.out, effects: ["snow"], transition: { duration: 5 } } }, foyer: { active: true, out: { slide: { id: "temp", tempItems: [{ type: "text" }] } } } }))
+        const before = JSON.parse(JSON.stringify([out(), out("foyer").slide]))
+        toggleBlack()
+        // a slide on a timer does not walk out from under the black
+        expect(out().transition).toBeNull()
+        // pressed by the copilot as well: what is under it is still known
         blackScreen()
-        takeBlackOff()
+        toggleBlack()
+        expect([out(), out("foyer").slide]).toEqual(before)
+    })
+
+    it("keeps a message that went up over the black, and forgets the words once others are up", () => {
+        toggleBlack()
+        putOverlayUp("message")
+        toggleBlack()
+        expect(out().overlays).toEqual(["notice", "message"])
+
+        toggleBlack()
+        const next = { id: "holy", layout: "default", index: 0 }
+        outputs.update((all: any) => ({ ...all, main: { ...all.main, out: { ...all.main.out, slide: next } }, foyer: { ...all.foyer, out: { slide: next } } }))
+        toggleBlack()
+        toggleBlack()
+        expect(out().slide).toEqual(next)
+    })
+
+    it("leaves nothing up when it was already black when the app started", () => {
+        outputs.set({ main: { active: true, out: { slide: { id: "tempText", name: "Black screen" } } } } as any)
+        toggleBlack()
         expect(out().slide).toBeNull()
-        expect(out().background).toEqual({ path: "/sky.mp4" })
-        expect(isBlackScreen()).toBe(false)
     })
 
     it("goes on and off with the same press", () => {
@@ -97,23 +119,66 @@ describe("black", () => {
         outLocked.set(false)
         blackScreen()
         outLocked.set(true)
-        takeBlackOff()
+        toggleBlack()
         expect(isBlackScreen()).toBe(true)
     })
 })
 
 describe("logo", () => {
-    it("puts up the overlay named for it, over what is showing", () => {
+    it("puts up the overlay named for it, in place of what is showing", () => {
         overlays.set({ a: { name: "Welcome" }, b: { name: "Church logo" } } as any)
         pictures.push({ id: "/logo.png", name: "logo", kind: "image" })
         expect(showLogo()).toBe(true)
-        expect(out().overlays).toEqual(["notice", "b"])
+        expect(out().overlays).toEqual(["b"])
         expect(out("foyer").overlays).toEqual(["b"])
-        expect(out().slide).toEqual(song)
+        expect(out().slide).toBeNull()
         expect(playMedia).not.toHaveBeenCalled()
         // already up: it stays up
         expect(showLogo()).toBe(true)
-        expect(out().overlays).toEqual(["notice", "b"])
+        expect(out().overlays).toEqual(["b"])
+        expect(isLogoScreen()).toBe(true)
+    })
+
+    it("comes off with the next press, and what it covered is back", () => {
+        overlays.set({ b: { name: "Church logo" } } as any)
+        const before = JSON.parse(JSON.stringify(out()))
+        pressLogo()
+        pressLogo()
+        expect(out()).toMatchObject(before)
+        expect(isLogoScreen()).toBe(false)
+
+        // the same with a picture, which takes the background's place
+        overlays.set({})
+        pictures.push({ id: "/media/Logo.png", name: "Logo", kind: "image" })
+        playMedia.mockImplementation(({ path }) => outputs.update((all: any) => ({ ...all, main: { ...all.main, out: { ...all.main.out, background: { path } } } })))
+        pressLogo()
+        expect(out()).toMatchObject({ slide: null, background: { path: "/media/Logo.png" } })
+        expect(isLogoScreen()).toBe(true)
+        pressLogo()
+        expect(out()).toMatchObject(before)
+    })
+
+    it("changes places with black, and the words are still under it", () => {
+        overlays.set({ b: { name: "Church logo" } } as any)
+        const before = JSON.parse(JSON.stringify(out()))
+        toggleBlack()
+        pressLogo()
+        expect([isBlackScreen(), isLogoScreen()]).toEqual([false, true])
+        toggleBlack()
+        expect([isBlackScreen(), isLogoScreen()]).toEqual([true, false])
+        expect(out().overlays).toEqual([])
+        toggleBlack()
+        expect(out()).toMatchObject(before)
+    })
+
+    it("brings no old words back once the screen was cleared", () => {
+        overlays.set({ b: { name: "Church logo" } } as any)
+        pressLogo()
+        outputs.update((all: any) => ({ ...all, main: { ...all.main, out: {} }, foyer: { ...all.foyer, out: {} } }))
+        putOverlayUp("b")
+        pressLogo()
+        pressLogo()
+        expect(out().slide || null).toBeNull()
     })
 
     it("shows a picture with Logo in its name when no overlay has one", () => {
@@ -121,7 +186,7 @@ describe("logo", () => {
         pictures.push({ id: "/media/sky.jpg", name: "sky", kind: "image" }, { id: "/media/Logo.png", name: "Logo", kind: "image" })
         expect(showLogo()).toBe(true)
         expect(playMedia).toHaveBeenCalledWith({ path: "/media/Logo.png" })
-        expect(out().overlays).toEqual(["notice"])
+        expect(out()).toMatchObject({ slide: null, overlays: [] })
     })
 
     it("says what to do when the church has no logo yet", () => {
@@ -187,6 +252,7 @@ describe("the buttons and the keys", () => {
         expect(row).toContain("on:click={toggleBlack}")
         expect(row).toContain("on:click={pressLogo}")
         expect(row).toContain('activePopup.set("screen_message")')
+        expect(row).toContain('variant={logo ? "contained" : "text"}')
         // black that is up shows in the accent, not as a black button
         expect(row).toContain('variant={black ? "contained" : "text"}')
         expect(buttons).toMatch(/\.group\.cover :global\(button\.contained\) \{\s+background: var\(--accent\) !important;/)
@@ -196,7 +262,7 @@ describe("the buttons and the keys", () => {
         const keys = read("utils/shortcuts.ts")
         expect(keys).toMatch(/F6: \(\) => \{\s+pressLogo\(\)/)
         expect(keys).toContain("if (!e?.repeat) toggleBlack()")
-        expect(keys).toMatch(/allowThroughWindow = \[[^\]]*"F6", "F7"\]/)
+        expect(keys).toMatch(/allowThroughWindow = \[[^\]]*"F6", "F7", "F8"\]/)
         const list = read("components/main/popups/Shortcuts.svelte")
         expect(list).toContain('"operator.logo": "f6"')
         expect(list).toContain('"operator.black": "f7"')

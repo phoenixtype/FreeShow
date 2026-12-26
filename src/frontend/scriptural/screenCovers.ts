@@ -2,13 +2,14 @@
 // The buttons, the keys and the agent all call these, so each does the same thing.
 
 import { get } from "svelte/store"
-import type { Outputs } from "../../types/Output"
-import type { OutSlide } from "../../types/Show"
+import type { OutData, Outputs } from "../../types/Output"
+import type { Item, OutSlide } from "../../types/Show"
 import { mediaList } from "../ai/agent/mediaLibrary"
 import { matchTitle } from "../ai/voice/matthias"
 import { playMedia } from "../components/actions/apiHelper"
+import { clone } from "../components/helpers/array"
 import { getActiveOutputs, getFirstActiveOutput, getOutputResolution, setOutput } from "../components/helpers/output"
-import { clearOverlays, clearSlide } from "../components/output/clear"
+import { clearOverlays, clearTimers } from "../components/output/clear"
 import { outLocked, outputs, overlays, styles } from "../stores"
 import { newToast } from "../utils/common"
 
@@ -23,25 +24,80 @@ export function isBlackScreen(all: Outputs = get(outputs)): boolean {
     return getActiveOutputs(all, true, false, true).some((id) => isBlack(all[id]?.out?.slide))
 }
 
-export function blackScreen() {
-    if (get(outLocked)) return
-    // the black covers the background, which stays under it for when the black comes off;
-    // overlays sit above, so they go
+// WHAT IS UNDER BLACK OR THE LOGO
+
+type Covered = Pick<OutData, "slide" | "background" | "overlays" | "effects" | "transition">
+
+// by screen: what it showed before it was covered
+let covered: { [outputId: string]: Covered } = {}
+let logo: { overlay?: string; path?: string } = {}
+
+const showsLogo = (out: OutData | undefined) => !isBlack(out?.slide) && (logo.overlay ? !!out?.overlays?.includes(logo.overlay) : !!logo.path && out?.background?.path === logo.path)
+
+/** true while the logo is up in place of what it covered */
+export function isLogoScreen(all: Outputs = get(outputs)): boolean {
+    return Object.keys(covered).some((id) => showsLogo(all[id]?.out))
+}
+
+// new words, or an emptied screen: what was covered before is no longer what should come back
+outputs.subscribe((all) => {
+    Object.keys(covered).forEach((id) => {
+        if (!isBlack(all?.[id]?.out?.slide) && !showsLogo(all?.[id]?.out)) delete covered[id]
+    })
+})
+
+/** puts a cover up in place of the words and overlays, and keeps what they were */
+function cover(putUp: () => void) {
+    const before: typeof covered = {}
+    getActiveOutputs(get(outputs), true, false, true).forEach((id) => {
+        const { slide, background, overlays: shown, effects, transition } = get(outputs)[id]?.out || {}
+        before[id] = covered[id] || clone({ slide, background, overlays: shown, effects, transition })
+    })
+
+    // a slide on a timer would come up over the cover
+    clearTimers("", false)
     clearOverlays()
+    if (logo.overlay) takeOverlayDown(logo.overlay)
+    putUp()
+    covered = before
+}
+
+/** takes black or the logo off, and brings back what was under it */
+export function uncover() {
+    if (get(outLocked)) return
+    const under = covered
+    outputs.update((all) => {
+        getActiveOutputs(all, true, false, true).forEach((id) => {
+            const out = all[id]?.out
+            if (!out || (!isBlack(out.slide) && !under[id])) return
+
+            const was: Covered = under[id] || {}
+            const added = (out.overlays || []).filter((overlay) => overlay !== logo.overlay)
+            if (isBlack(out.slide) || !out.slide) {
+                out.slide = was.slide || null
+                out.transition = was.transition || null
+            }
+            if (!out.background || out.background.path === logo.path) out.background = was.background || null
+            out.overlays = [...new Set([...(was.overlays || []), ...added])]
+            out.effects = [...new Set([...(was.effects || []), ...(out.effects || [])])]
+        })
+        return all
+    })
+    covered = {}
+}
+
+export function blackScreen() {
+    if (get(outLocked) || isBlackScreen()) return
     const { width, height } = getOutputResolution(getFirstActiveOutput()?.id || "", get(outputs), true, "", get(styles))
-    // a box of its own, so no style background or colour shows through
-    setOutput("slide", { id: "tempText", name: BLACK_SCREEN, tempItems: [{ type: "text", style: `left:0px;top:0px;width:${width}px;height:${height}px;background-color: #000000;`, lines: [{ align: "", text: [{ value: "", style: "" }] }] }] })
+    // a box of its own, so no style background or colour shows through. The background stays under it
+    const items: Item[] = [{ type: "text", style: `left:0px;top:0px;width:${width}px;height:${height}px;background-color: #000000;`, lines: [{ align: "", text: [{ value: "", style: "" }] }] }]
+    cover(() => setOutput("slide", { id: "tempText", name: BLACK_SCREEN, tempItems: items }))
 }
 
-/** the background that was under the black comes back; the words and overlays it replaced do not */
-export function takeBlackOff() {
-    if (get(outLocked) || !isBlackScreen()) return
-    clearSlide()
-}
-
-/** the button and the key: one press for black, the next takes it off */
+/** the button and the key: one press for black, the next brings back what was up */
 export function toggleBlack() {
-    if (isBlackScreen()) takeBlackOff()
+    if (get(outLocked)) return
+    if (isBlackScreen()) uncover()
     else blackScreen()
 }
 
@@ -52,17 +108,27 @@ export function showLogo(): boolean {
         Object.entries(get(overlays)).map(([id, item]) => ({ id, name: item?.name || "" }))
     )
     const picture = overlay ? null : matchTitle("logo", mediaList())
-    if (get(outLocked)) return !!(overlay || picture)
+    if (!overlay && !picture) return false
+    if (get(outLocked) || isLogoScreen()) return true
 
-    if (overlay) putOverlayUp(overlay.id)
-    else if (picture) playMedia({ path: picture.id })
-    return !!(overlay || picture)
+    cover(() => {
+        logo = overlay ? { overlay: overlay.id } : { path: picture!.id }
+        // not setOutput: that would close a PowerPoint that is to come back
+        outputs.update((all) => {
+            getActiveOutputs(all, true, false, true).forEach((id) => (all[id].out = { ...all[id].out, slide: null }))
+            return all
+        })
+        if (overlay) putOverlayUp(overlay.id)
+        else playMedia({ path: picture!.id })
+    })
+    return true
 }
 
-/** the button and the key: with no logo to show, says how to make one */
+/** the button and the key: on, then off again; with no logo to show, says how to make one */
 export function pressLogo() {
     if (get(outLocked)) return
-    if (!showLogo()) newToast("operator.no_logo")
+    if (isLogoScreen()) uncover()
+    else if (!showLogo()) newToast("operator.no_logo")
 }
 
 /** whether an overlay is on any screen */

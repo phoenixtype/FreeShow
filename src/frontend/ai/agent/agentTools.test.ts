@@ -63,7 +63,7 @@ vi.mock("../../scriptural/applyServiceTheme", () => ({ activeServiceTheme: () =>
 vi.mock("../../scriptural/screenMessage", () => ({ showScreenMessage: vi.fn(() => ({ ok: true })), clearScreenMessage: vi.fn() }))
 vi.mock("../../scriptural/countdownTo", () => ({ startCountdownTo: vi.fn(() => ({ ok: true, at: "10:30" })), stopCountdown: vi.fn() }))
 const covers = vi.hoisted(() => ({ black: false, logo: true }))
-vi.mock("../../scriptural/screenCovers", () => ({ blackScreen: () => (covers.black = true), isBlackScreen: () => covers.black, showLogo: () => covers.logo }))
+vi.mock("../../scriptural/screenCovers", () => ({ blackScreen: () => (covers.black = true), isBlackScreen: () => covers.black, isLogoScreen: () => false, showLogo: () => covers.logo, uncover: () => (covers.black = false) }))
 vi.mock("../../scriptural/serviceFacts", () => ({ runServiceCheck: vi.fn(async () => []) }))
 vi.mock("../../utils/language", () => ({ translateText: (key: string) => key }))
 vi.mock("./planItems", () => ({ planItems: () => [{ id: "s1", index: 0, label: "Amazing Grace", type: "show" }], nextPlanItem: () => ({ id: "s1", index: 0, label: "Amazing Grace", type: "show" }), showPlanItem: vi.fn(), removeFromOpenPlan: vi.fn() }))
@@ -384,6 +384,11 @@ describe("true black and the logo", () => {
         expect((await runAgentTool("control_screen", { command: "black" })).ok).toBe(true)
         expect(covers.black).toBe(true)
         expect(clearAll).not.toHaveBeenCalled()
+    })
+    it("takes black off again with restore", async () => {
+        covers.black = true
+        await runAgentTool("control_screen", { command: "restore" })
+        expect(covers.black).toBe(false)
     })
     it("puts up the logo, or says there is none, and leaves a locked screen alone", async () => {
         covers.logo = false

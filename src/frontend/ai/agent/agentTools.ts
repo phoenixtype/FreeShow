@@ -36,7 +36,7 @@ import { listFromPoints } from "./listFromPoints"
 import { passageShow } from "./planPassage"
 import { liveTools } from "./liveTools"
 import { serviceTools } from "./serviceTools"
-import { blackScreen, isBlackScreen, showLogo } from "../../scriptural/screenCovers"
+import { blackScreen, isBlackScreen, isLogoScreen, showLogo, uncover } from "../../scriptural/screenCovers"
 import { mediaList } from "./mediaLibrary"
 import { openPage } from "./openPage"
 import { nextPlanItem, planItems, removeFromOpenPlan, showPlanItem } from "./planItems"
@@ -161,7 +161,9 @@ function planItemIsUp(item: { id: string; type?: string }): boolean {
 
 /** the church's Bible a version name means */
 function bibleNamed(name: string): { id: string; label: string } {
-    const list = Object.entries(get(scriptures)).filter(([id]) => !isAncientWritings(id)).map(([id, s]) => ({ id, names: [s?.name, s?.customName, (s as any)?.scripturalVersion, (s as any)?.abbreviation, getShortBibleName(s?.name || "")].filter(Boolean) as string[] }))
+    const list = Object.entries(get(scriptures))
+        .filter(([id]) => !isAncientWritings(id))
+        .map(([id, s]) => ({ id, names: [s?.name, s?.customName, (s as any)?.scripturalVersion, (s as any)?.abbreviation, getShortBibleName(s?.name || "")].filter(Boolean) as string[] }))
     const id = matchVersion(name, list)
     if (!id) throw new ToolError(`There is no ${name.toUpperCase()} Bible here`)
     return { id, label: get(scriptures)[id]?.customName || get(scriptures)[id]?.name || name }
@@ -411,7 +413,7 @@ export const agentTools: AgentTool[] = [
     {
         name: "control_screen",
         destructive: true,
-        description: "Move or clear what is on screen. next and previous work for songs and scripture alike. restore brings back what clear_all took off. black covers the screen in true black, whatever the style shows, until clear_words takes it off; logo puts up the church's logo (an overlay or picture named Logo). screen_on and screen_off switch the projector window. lock stops anything changing the screen; only the operator can unlock it.",
+        description: "Move or clear what is on screen. next and previous work for songs and scripture alike. restore brings back what clear_all took off, and what black or the logo covered. black covers the screen in true black, whatever the style shows; logo covers it with the church's logo (an overlay or picture named Logo). screen_on and screen_off switch the projector window. lock stops anything changing the screen; only the operator can unlock it.",
         inputSchema: { type: "object", properties: { command: { type: "string", enum: ["next", "previous", "clear_words", "clear_background", "clear_overlays", "clear_all", "black", "logo", "restore", "screen_on", "screen_off", "lock"] } }, required: ["command"] },
         screen: true,
         run: async ({ command }) => {
@@ -436,8 +438,7 @@ export const agentTools: AgentTool[] = [
             } else if (command === "logo") {
                 if (!showLogo()) throw new ToolError("There is no logo yet. Make an overlay or add a picture with Logo in its name.")
                 await settle(300)
-            }
-            else if (command === "restore") restoreOutput()
+            } else if (command === "restore") isBlackScreen() || isLogoScreen() ? uncover() : restoreOutput()
             else if (command === "screen_on" || command === "screen_off") toggleOutputs(null, { state: command === "screen_on" })
             else throw new ToolError(`Unknown command "${command}".`)
             if (command === "clear_words") await confirm(() => !liveOut()?.slide, "The words are still on screen.")
