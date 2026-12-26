@@ -583,7 +583,6 @@
         "effect_items": "Effect items",
         "timeline": "Timeline",
         "timecode": "Timecode",
-        "drawer_search_options": "Search options",
         "template_info": "Template info",
         "cleaning_utility": "Cleaning utility",
         "initialize": "Welcome to Scriptural",
@@ -1633,6 +1632,9 @@
         "delete_confirmation": "Are you sure you want to delete all events from this calendar?"
     },
     "scripture": {
+        "no_passage": "No passage found",
+        "no_passage_tip": "Type a book, chapter and verse, like John 3:16",
+        "add_to_plan": "Add to plan",
         "collections": "Collections",
         "translations": "Translations",
         "bibles_section": "Bibles",

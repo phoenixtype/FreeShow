@@ -25,7 +25,8 @@
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
     import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, passageIsUp, playScripture, sanitizeVerseText, screenScripture, scriptureDrawerOpen, scriptureRangeSelect, sortScriptureSelection, splitText, stepFromScreen, stepPage, swapPreviewBible } from "./scripture"
-    import { presentPicked, previewFirst, previewPicked } from "../../../scriptural/previewFirst"
+    import { clearPreview, presentPicked, previewFirst, previewPicked } from "../../../scriptural/previewFirst"
+    import { readTypedReference } from "./typedReference"
 
     export let active: string | null
     export let searchValue: string
@@ -631,7 +632,62 @@
 
     /// SEARCH ///
 
-    $: if (searchValue.length) referenceSearch()
+    let searching: Promise<void> | null = null
+    $: searching = searchValue.length ? referenceSearch() : endSearch()
+
+    // what is typed is no passage: Enter must not put up the one picked before it
+    let noPassage = false
+    let noPassageShown = false
+    let noPassageTimeout: NodeJS.Timeout | null = null
+    function endSearch() {
+        if (noPassageTimeout) clearTimeout(noPassageTimeout)
+        noPassage = noPassageShown = false
+        return null
+    }
+
+    function noPassageFound() {
+        endSearch()
+        noPassage = true
+        // "j" can still become John
+        const name = searchValue.trim().toLowerCase()
+        if (books?.some((book) => book.name.toLowerCase().startsWith(name))) return
+
+        dropPicked()
+        noPassageTimeout = setTimeout(() => (noPassageShown = true), 400)
+    }
+
+    function dropPicked() {
+        activeReference.verses = []
+        activeScripture.set({ id: previewBibleId, reference: { book: activeReference.book ?? "", chapters: activeReference.chapters, verses: [] } })
+        if ($previewFirst) clearPreview()
+    }
+
+    async function searchEntered(e: KeyboardEvent) {
+        const searchElem = document.activeElement as HTMLElement | null
+        // the last letter can have been typed a moment ago
+        await searching
+        if (noPassage) {
+            noPassageShown = true
+            return
+        }
+
+        if (e.shiftKey) {
+            await createScriptureShow()
+            searchElem?.focus()
+            return
+        }
+
+        searchElem?.blur()
+        if (e.ctrlKey || e.metaKey) present()
+        else showPicked()
+    }
+
+    // on the screen, or in the preview when Preview first is on
+    function showPicked() {
+        if ($previewFirst) previewSoon(0)
+        else present()
+    }
+
     // a reference that is typed is previewed like one that is clicked
     $: if (searchValue.length && $activeScripture) previewSoon()
 
@@ -654,6 +710,9 @@
             return
         }
 
+        const written = readTypedReference(searchValue, books || [])
+        if (written !== searchValue) searchValue = written
+
         const multiReference = await parseMultiChapterReference(searchValue)
 
         if (searchId !== currentSearchId) return
@@ -661,12 +720,22 @@
         if (multiReference) {
             // normalize the search box so it reflects the exact selection the user will get
             searchValue = multiReference.referenceLabel
+            endSearch()
             await openBook(multiReference.bookNumber, multiReference.chapters, multiReference.verses)
             return
         }
 
         const result = currentBibleData?.bibleData?.bookSearch(searchValue)
         if (!result) return
+
+        // no such book, or no such chapter in it
+        const typedChapter = searchValue.match(/\p{L}\.?\s+(\d+)/u)?.[1]
+        const knownChapters = books?.find((book) => Number(book.number) === Number(result.book))?.chapters?.length
+        if (!result.book || (typedChapter && !result.chapter && knownChapters)) {
+            noPassageFound()
+            return
+        }
+        endSearch()
 
         // json-bible returns empty verses when chapter is not loaded, this fixes search issues
         if (result.chapter && !result.verses?.length) {
@@ -711,6 +780,17 @@
         }
 
         if (searchId !== currentSearchId || !success) return
+
+        // a chapter can end before the verse that was typed
+        const inChapter = data[previewBibleId]?.chapterData?.data?.verses
+        if (result.verses?.length && inChapter?.length) {
+            const found = result.verses.filter((number) => inChapter.some((a) => Number(a.number) <= number && number <= Number(a.endNumber || a.number)))
+            if (!found.length) {
+                noPassageFound()
+                return
+            }
+            if (found.length < result.verses.length) openVerse([found])
+        }
 
         if (result.chapter && !newVerses) {
             selectAllTimeout = setTimeout(selectAllVerses)
@@ -786,6 +866,8 @@
     function normalizeSegment(segment: string, bookName: string, bookNumber: number, bibleData: any) {
         const trimmed = segment?.trim()
         if (!trimmed) return bookName
+        // "Genesis 1:1-2:3" is more than bookSearch reads
+        if (trimmed.toLowerCase().startsWith(bookName.toLowerCase())) return trimmed
 
         const attempt = bibleData.bookSearch(trimmed)
         if (attempt?.book === bookNumber) return trimmed
@@ -937,19 +1019,9 @@
         }
 
         if (e.key === "Enter") {
-            // Enter in search to add to project or play
+            // Enter in search shows the passage, Shift+Enter adds it to the plan
             if (e.target?.closest(".search")) {
-                const enterSwapped = $scriptureSettings.enterSwapped
-                const ctrlKey = e.ctrlKey || e.metaKey
-                if (enterSwapped ? !ctrlKey : ctrlKey) {
-                    present()
-                    ;(document.activeElement as any)?.blur()
-                } else {
-                    createScriptureShow()
-
-                    const searchElem = document.activeElement
-                    setTimeout(() => (searchElem ? (searchElem as any).focus() : null))
-                }
+                searchEntered(e)
                 return
             }
 
@@ -1242,7 +1314,12 @@
                             </InputRow>
                         {/if}
 
-                        {#if splittedVerses.length}
+                        {#if noPassageShown}
+                            <Center>
+                                <p class="noPassage"><T id="scripture.no_passage" /></p>
+                                <p class="noPassage hint"><T id="scripture.no_passage_tip" /></p>
+                            </Center>
+                        {:else if splittedVerses.length}
                             {#each splittedVerses as content}
                                 {@const { id, subverse, endNumber } = getVerseIdParts(content.id)}
                                 {@const showSplitSuffix = $scriptureSettings.splitLongVersesSuffix}
@@ -1372,7 +1449,7 @@
             </MaterialButton>
         {/if}
 
-        <MaterialButton disabled={$outLocked} title={isPickedUp ? "preview._update [Ctrl+R]" : "preview.go_live"} on:click={present}>
+        <MaterialButton disabled={$outLocked || !activeReference.verses[0]?.length} title={isPickedUp ? "preview._update [Ctrl+R]" : "preview.go_live"} on:click={present}>
             <Icon size={isPickedUp ? 1.1 : 1.3} id={isPickedUp ? "refresh" : "play"} white={!isPickedUp} />
         </MaterialButton>
 
@@ -1677,5 +1754,16 @@
         white-space: normal;
         opacity: 0.8;
         border-bottom: 1px solid var(--primary-lighter);
+    }
+
+    .noPassage {
+        white-space: normal;
+        text-align: center;
+        font-size: 1.1em;
+    }
+    .noPassage.hint {
+        margin-top: 4px;
+        font-size: 0.95em;
+        opacity: 0.7;
     }
 </style>

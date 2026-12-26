@@ -41,12 +41,17 @@
     $: activeScriptureId = $drawerTabsData.scripture?.activeSubTab || ""
 
     $: if (activeScriptureId || $activeScripture.reference) loadScriptureData()
+    let latestLoad = 0
     async function loadScriptureData() {
+        const load = ++latestLoad
         const picked = pickedPassage()
         let content = await getActiveScripturesContent(null, picked)
         // a long passage: the first page, as it will go up
         const { content: firstPage, pages } = getPage(picked, content || [])
         if (pages.length > 1) content = await getActiveScripturesContent(null, firstPage)
+        if (load !== latestLoad) return
+        // nothing is picked any more
+        if (!picked.reference?.verses?.[0]?.length) selectedVerses = []
         if (content?.length) {
             source = firstPage
             pageCount = pages.length
@@ -207,6 +212,21 @@
 
 <!-- scripture is for focusedArea -->
 <div class="scroll split scripture" style="padding-bottom: 46px;">
+    <!-- above the picture: a low drawer hides what is under it -->
+    {#if selectedVerses.length}
+        <div class="live">
+            <p class="where" class:isUp>
+                <T id={isUp ? "preview.on_screen" : "preview.not_on_screen"} />{#if pageCount > 1}, {translateText("preview.pages").replace("{0}", String(pageCount))}{/if}
+            </p>
+            <MaterialButton variant="outlined" icon="add" title="scripture.add_to_plan [Ctrl+N]" on:click={createScriptureShow}>
+                <T id="scripture.add_to_plan" />
+            </MaterialButton>
+            <MaterialButton variant="contained" icon={isUp ? "refresh" : "play"} disabled={$outLocked} title={isUp ? "preview._update" : "preview.go_live"} on:click={presentPicked}>
+                <T id={isUp ? "preview.refresh" : "preview.go_live"} />
+            </MaterialButton>
+        </div>
+    {/if}
+
     <Zoomed style="width: 100%;" {background}>
         {#if selectedVerses.length}
             {#if bgPath}
@@ -224,17 +244,6 @@
             {/if}
         {/if}
     </Zoomed>
-
-    {#if selectedVerses.length}
-        <div class="live">
-            <p class="where" class:isUp>
-                <T id={isUp ? "preview.on_screen" : "preview.not_on_screen"} />{#if pageCount > 1}, {translateText("preview.pages").replace("{0}", String(pageCount))}{/if}
-            </p>
-            <MaterialButton variant="contained" icon={isUp ? "refresh" : "play"} disabled={$outLocked} title={isUp ? "preview._update" : "preview.go_live"} on:click={presentPicked}>
-                <T id={isUp ? "preview.refresh" : "preview.go_live"} />
-            </MaterialButton>
-        </div>
-    {/if}
 
     <!-- settings -->
     <div class="settings border">
@@ -306,11 +315,6 @@
                     {/if}
                 </MaterialButton>
             {/if}
-
-            <!-- info={selectedVerses[0]?.length > 1 ? `${Math.ceil(selectedVerses[0].length / $scriptureSettings.versesPerSlide)}` : ""} -->
-            <MaterialButton variant="outlined" icon="slide" title="new.show_convert [Ctrl+N]" on:click={createScriptureShow}>
-                <T id="new.show_convert" />
-            </MaterialButton>
         {/if}
     </div>
 </div>
@@ -348,10 +352,10 @@
         align-items: center;
         justify-content: flex-end;
         gap: 6px;
-        padding: 6px 6px 0 10px;
+        padding: 6px 6px 6px 10px;
     }
     .where {
-        flex: 1;
+        flex: 1 0 100%;
         white-space: nowrap;
         font-size: 0.9em;
         opacity: 0.8;
