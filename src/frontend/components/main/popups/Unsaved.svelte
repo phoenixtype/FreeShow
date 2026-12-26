@@ -1,5 +1,6 @@
 <script lang="ts">
     import { activePopup, saved } from "../../../stores"
+    import { isScreenShowing } from "../../../utils/closing"
     import { closeApp, save, saveComplete } from "../../../utils/save"
     import T from "../../helpers/T.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
@@ -21,6 +22,10 @@
 </script>
 
 <svelte:window on:keydown={keydown} />
+
+{#if isScreenShowing()}
+    <p class="showing"><T id="popup.quit_on_screen" /></p>
+{/if}
 
 <div class="list">
     <MaterialButton variant="outlined" on:click={() => activePopup.set(null)}>
@@ -45,6 +50,11 @@
 </div>
 
 <style>
+    .showing {
+        margin-bottom: 12px;
+        white-space: normal;
+    }
+
     .list {
         display: flex;
         flex-direction: column;

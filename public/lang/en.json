@@ -595,6 +595,7 @@
         "reset_all_action": "This will reset the whole program, but not delete the .show files in your \"Shows\"-folder.",
         "quit": "Quit without saving",
         "save_quit": "Save & Quit",
+        "quit_on_screen": "Something is still on the screen. Quitting takes it down.",
         "ai_model_manager": "Manage models",
         "ai_chat": "Chat"
     },
@@ -2291,6 +2292,8 @@
         "black": "Black",
         "message_title": "Message on the screen",
         "logo": "Logo",
+        "put_back": "Put back what was on the screen",
+        "put_back_hint": "The app stopped without being closed. This shows again what was up then.",
         "no_logo": "There is no logo yet. Make an overlay or add a picture with Logo in its name.",
         "screen_locked": "The screen is locked. Unlock it first.",
         "message": "Message",
