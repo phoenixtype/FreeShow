@@ -173,7 +173,8 @@
         "nothing": "Click a slide, verse or picture to check it here.",
         "takes_off": "Takes off: $1",
         "on_screen": "On screen",
-        "not_on_screen": "Not on screen"
+        "not_on_screen": "Not on screen",
+        "pages": "{0} pages"
     },
     "clear": {
         "general": "Clear",
@@ -1072,6 +1073,8 @@
         "font_size": "Font size",
         "text_fit": "Text fit",
         "shrink_to_fit": "Shrink to fit",
+        "too_long": "Too long",
+        "too_long_tip": "These words do not fit at a size people can read. Press to split the slide in two.",
         "grow_to_fit": "Grow to fit",
         "text_color": "Text color",
         "style": "Style",

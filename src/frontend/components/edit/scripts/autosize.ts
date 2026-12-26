@@ -14,6 +14,7 @@ type Options = {
     maxFontSize?: number // 800
     minFontSize?: number // 10
     isList?: boolean // whether this is a list item (affects measurement)
+    keepSpacing?: boolean // the empty space above and below the letters may reach outside the box
 }
 
 export function getAutoSizeOptions(type: AutosizeTypes | undefined, itemFontSize: number | string | undefined, isTextboxItem = true) {
@@ -26,7 +27,7 @@ export function getAutoSizeOptions(type: AutosizeTypes | undefined, itemFontSize
     return { defaultFontSize, maxFontSize }
 }
 
-export default function autosize(elem: HTMLElement, { type, textQuery, defaultFontSize, maxFontSize, minFontSize, isList }: Options = {}) {
+export default function autosize(elem: HTMLElement, { type, textQuery, defaultFontSize, maxFontSize, minFontSize, isList, keepSpacing }: Options = {}) {
     // set default values
     if (!minFontSize) minFontSize = MIN_FONT_SIZE
     if (!maxFontSize) maxFontSize = MAX_FONT_SIZE
@@ -97,7 +98,8 @@ export default function autosize(elem: HTMLElement, { type, textQuery, defaultFo
         return Math.min(maxFontSize, lowestValue)
 
         function textIsBiggerThanBox() {
-            return boxElem!.scrollWidth > boxWidth || boxElem!.scrollHeight > boxHeight
+            const spacing = keepSpacing ? fontSize * 0.25 : 0
+            return boxElem!.scrollWidth > boxWidth || boxElem!.scrollHeight > boxHeight + spacing
         }
 
         function addStyleToElemText(currentFontSize: number) {

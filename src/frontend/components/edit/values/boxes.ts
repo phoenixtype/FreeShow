@@ -136,7 +136,7 @@ export const textSections: { [key: string]: EditBoxSection } = {
                 {
                     id: "textFit",
                     type: "dropdown",
-                    value: "none",
+                    value: "shrinkToFit",
                     values: {
                         // label: "edit.text_fit",
                         label: "edit.auto_size",

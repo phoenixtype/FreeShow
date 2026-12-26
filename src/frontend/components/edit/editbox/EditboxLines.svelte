@@ -13,6 +13,7 @@
     import { getLayoutRef } from "../../helpers/show"
     import { _show } from "../../helpers/shows"
     import { getStyles } from "../../helpers/style"
+    import { hasOneSize, textFitOf } from "../../slide/textFit"
     import autosize, { getAutoSizeOptions } from "../scripts/autosize"
     import { calculateShapeVerticalOffset, getShapeFloatSide } from "../scripts/shapeOutside"
     import { getItemText, getLineText, getSelectionRange, setCaret } from "../scripts/textStyle"
@@ -375,7 +376,8 @@
     // AUTO SIZE
 
     let loaded = false
-    $: isAuto = (item?.textFit || "none") !== "none"
+    // the same size as on the projector, where words that do not fit shrink
+    $: isAuto = !!item && (ref.type === "stage" || item.textFit ? (item.textFit || "none") !== "none" : textFitOf(item) !== "none" && hasOneSize(item))
     $: textArray = Array.isArray(item?.lines?.[0]?.text) ? item.lines[0].text : []
     $: itemText = textArray.filter((a) => !a.customType?.includes("disableTemplate")) || []
     $: itemFontSize = Number(getStyles((ref.type === "stage" ? item : itemText[0])?.style, true)?.["font-size"] || "")
@@ -449,7 +451,7 @@
         const { defaultFontSize, maxFontSize } = getAutoSizeOptions(type, itemFontSize)
 
         const measureStart = performance.now()
-        autoSize = autosize(alignElem, { type, textQuery: ".edit .break span", defaultFontSize, maxFontSize })
+        autoSize = autosize(alignElem, { type, textQuery: ".edit .break span", defaultFontSize, maxFontSize, keepSpacing: !item?.textFit })
         lastMeasureDuration = performance.now() - measureStart
     }
 

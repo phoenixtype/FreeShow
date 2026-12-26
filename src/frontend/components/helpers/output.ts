@@ -58,6 +58,7 @@ import { hasStageStreamViewers, sendBackgroundToStage } from "../../utils/stageT
 import { checkOptimizedMode } from "../../utils/startup"
 import { TemplateHelper } from "../../utils/templates"
 import { customActionActivation, runAction } from "../actions/actions"
+import { textFitOf } from "../slide/textFit"
 import type { API_camera, API_screen, API_stage_output_layout } from "../actions/api"
 import { getItemText, getSlideText } from "../edit/scripts/textStyle"
 import type { EditInput } from "../edit/values/boxes"
@@ -1940,7 +1941,7 @@ export function isOnlyWords(items: Item[]) {
 }
 
 function itemHasAutoSize(item: Item) {
-    const hasAutoSize = (item.textFit || "none") !== "none"
+    const hasAutoSize = (item.type || "text") === "text" ? textFitOf(item) !== "none" : (item.textFit || "none") !== "none"
     if (hasAutoSize && (item.type || "text") === "text" && !getItemText(item).length) return false
     return hasAutoSize
 }

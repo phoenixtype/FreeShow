@@ -16,6 +16,7 @@
     import SlideItemTransition from "../output/transitions/SlideItemTransition.svelte"
     import SlideItems from "./SlideItems.svelte"
     import TextboxLines from "./TextboxLines.svelte"
+    import { getFontSizeRatio, textFitOf } from "./textFit"
     import { readAutoSizeCache, writeAutoSizeCache } from "./autosizeCache"
 
     export let item: Item
@@ -299,12 +300,8 @@
 
     let itemElem: HTMLElement | undefined
 
-    const getItemTextFit = (target: any) => {
-        const isText = (target?.type || "text") === "text"
-        return target?.textFit || (isText ? "none" : "growToFit")
-    }
     $: isTextboxItem = (item?.type || "text") === "text"
-    $: itemTextFit = getItemTextFit(item)
+    $: itemTextFit = textFitOf(item)
     $: hasAutoSize = isStage ? stageAutoSize : itemTextFit !== "none"
 
     let lastRenderedItemKey = ""
@@ -519,6 +516,8 @@
             customTypeRatio = verseItemSize / 100 || 1
 
             ;({ defaultFontSize, maxFontSize } = getAutoSizeOptions(textFit, itemFontSize, isTextboxItem))
+            // the size the words are drawn at when they fit
+            if (isTextboxItem && !item.textFit) defaultFontSize *= getFontSizeRatio(outputStyle || $styles[getFirstActiveOutput()?.style || ""])
         }
 
         elem = itemElem
@@ -562,7 +561,8 @@
                 textQuery,
                 defaultFontSize,
                 maxFontSize,
-                isList: item?.list?.enabled || false
+                isList: item?.list?.enabled || false,
+                keepSpacing: isTextboxItem && !isStage && !item?.textFit
             })
         } catch (e) {
             console.error(e)
@@ -626,14 +626,16 @@
             }
         }
 
-        const text = getItemText(isStage ? stageItem : item).replace(/\s+/g, " ").trim()
+        const text = getItemText(isStage ? stageItem : item)
+            .replace(/\s+/g, " ")
+            .trim()
 
         return JSON.stringify({
             text,
             lines: item?.lines || null,
             style: activeStyle,
             boxDimensions, // Add explicit dimensions for better cache invalidation
-            textFit: item?.textFit || "none",
+            textFit: itemTextFit,
             list: item?.list || null,
             chords: !!(customChords !== undefined ? customChords : chords),
             stageAutoSize: !!stageAutoSize,
@@ -680,9 +682,11 @@
     function setItemAutoFontSize(fontSize) {
         const hasTemplateOverride = (outputStyle?.template && outputStyle.template !== currentShowTemplateId) || (isScriptureContext && !!styleScriptureTemplateId) || !!slideData?.settings?.template || (resolvedTemplateId && resolvedTemplateId !== currentShowTemplateId)
         if (isStage || itemIndex < 0 || $currentWindow || ref.showId === "temp" || styleTemplateUsed || hasTemplateOverride) return
+        // a size nobody asked for is not saved in the show: it follows the words
+        if (isTextboxItem && !item?.textFit) return
 
         const canPersistToItem = (storeItem: any) => {
-            const storeTextFit = getItemTextFit(storeItem)
+            const storeTextFit = textFitOf(storeItem)
             return storeItem && storeItem.autoFontSize !== fontSize && storeTextFit !== "none" && storeTextFit === itemTextFit && (storeItem.style || "") === (item?.style || "")
         }
 

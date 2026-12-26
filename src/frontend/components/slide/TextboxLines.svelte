@@ -12,6 +12,7 @@
     import { calculateShapeVerticalOffset, getShapeFloatSide } from "../edit/scripts/shapeOutside"
     import { applyStyleOverrides } from "./wordOverride"
     import { justifyAlign, tidyLines } from "./projectionText"
+    import { getFontSizeRatio, sizeRatio } from "./textFit"
 
     export let item: Item
     export let slideIndex = 0
@@ -187,13 +188,20 @@
         }
         if (!resolvedOutputStyle) return baseFontSize
 
-        const customFontSizeRatio = (resolvedOutputStyle.aspectRatio?.fontSizeRatio ?? 100) / 100
-        return baseFontSize * customFontSizeRatio
+        return baseFontSize * getFontSizeRatio(resolvedOutputStyle)
     }
 
+    const followsBaseSize = (style: string) => style?.includes("--base-font-size") || style?.includes("font-size: calc(")
     function getCustomFontSize(style: string, outputStyle: Styles | null) {
-        if (style?.includes("--base-font-size") || style?.includes("font-size: calc(")) return ""
+        if (followsBaseSize(style)) return ""
         return `;font-size: ${resolveFontSize(style, outputStyle)}px;`
+    }
+
+    // words that shrink by themselves keep their sizes in proportion
+    $: keepsRatio = !isStage && !smallFontSize && !!item && !item.textFit
+    $: getFontRatio = (text: any) => {
+        if (keepsRatio) return followsBaseSize(text.style) ? 1 : sizeRatio(item, text)
+        return text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1
     }
 
     // CHORDS
@@ -408,7 +416,7 @@
                                         style="position: relative;{style ? lineStyle : ''}{style ? line.align : ''}{style && justify ? justifyAlign(line.align) : ''}{height ? `height: ${height}px;` : ''}{item?.list?.enabled && line.text?.reduce((value, t) => (value += t.value || ''), '')?.length ? listStyle : ''}{item?.list?.enabled ? `color: ${getStyles(line.text?.[0]?.style).color || ''};` : ''}{lineHidden && outputStyle?.showAsFaded
                                             ? `opacity: ${(outputStyle.lineOpacity ?? 50) / 100};`
                                             : ''}"
-                                    >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
+                                    >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = getFontRatio(text)}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" data-autosize-ratio={keepsRatio && fontRatio !== 1 ? fontRatio : null} style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize && keepsRatio && followsBaseSize(text.style) ? '' : fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
                                 {/if}
                             {/if}
                         {/each}
@@ -447,7 +455,7 @@
                             class:reveal={(centerPreview || isStage) && item?.lineReveal && revealed < i}
                             class:smallFontSize={smallFontSize || customFontSize || textAnimation.includes("font-size")}
                             style="position: relative;{style ? lineStyle : ''}{style ? line.align : ''}{style && justify ? justifyAlign(line.align) : ''}{height ? `height: ${height}px;` : ''}{item?.list?.enabled && line.text?.reduce((value, t) => (value += t.value || ''), '')?.length ? listStyle : ''}{item?.list?.enabled ? `color: ${getStyles(line.text?.[0]?.style).color || ''};` : ''}{lineHidden && outputStyle?.showAsFaded ? `opacity: ${(outputStyle.lineOpacity ?? 50) / 100};` : ''}"
-                        >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = text.customType?.includes("disableTemplate") && !text.customType?.includes("jw") ? customTypeRatio : 1}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
+                        >{#each highlighedLines || [] as box}{#if i >= box.from && i < box.to}<div style="position: absolute;top: {i === box.from ? '0' : '-2px'};bottom: {i === box.to - 1 ? '0' : '-2px'};left: 0px;right: 0px;border-left: 2px solid {box.color};border-right: 2px solid {box.color};{i === box.from ? 'border-top: 2px solid ' + box.color + ';' : ''}{i === box.to - 1 ? 'border-bottom: 2px solid ' + box.color + ';' : ''}pointer-events: none;"></div>{/if}{/each}{#if line.text?.length === 0}<span class="textContainer"><br /></span>{:else}{#each line.text || [] as text, ti}{@const value = text.value?.replaceAll("\n", "<br>") || "<br>"}{@const fontRatio = getFontRatio(text)}{@const segmentFontSize = fontSize ? fontSize * fontRatio : style ? resolveFontSize(text.baseStyle || text.style, outputStyle) : 100}<span class="textContainer" data-autosize-ratio={keepsRatio && fontRatio !== 1 ? fontRatio : null} style="{style ? getCustomStyle(text.style) : ''}{getColor(text.style)}{customStyle}{text.customType?.includes('disableTemplate') ? text.style : ''}{fontSize && keepsRatio && followsBaseSize(text.style) ? '' : fontSize ? `;font-size: ${fontSize * fontRatio}px;` : style ? getCustomFontSize(text.style, outputStyle) : ''};--base-font-size: {segmentFontSize}px;">{@html getTextValue(value, i, ti, updateDynamic)}</span>{/each}{/if}</div>
                     {/if}
                 {/if}
             {/each}

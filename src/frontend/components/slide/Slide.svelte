@@ -8,12 +8,14 @@
     import { translateText } from "../../utils/language"
     import { getAccess } from "../../utils/profile"
     import { slideHasAction } from "../actions/actions"
+    import { menuClick } from "../context/menuClick"
     import MediaLoader from "../drawer/media/MediaLoader.svelte"
     import Editbox from "../edit/editbox/Editbox.svelte"
     import { shouldItemBeShown } from "../edit/scripts/itemHelpers"
     import { clone } from "../helpers/array"
     import { getContrast, hexToRgb, splitRgb } from "../helpers/color"
     import Icon from "../helpers/Icon.svelte"
+    import T from "../helpers/T.svelte"
     import { getMedia, getMediaCached, getMediaStyle, mediaSize } from "../helpers/media"
     import { allOutputsHasStyleTemplate, getActiveOutputs, getFirstActiveOutput, getResolution, getSlideFilter, setTemplateStyle } from "../helpers/output"
     import { getGroupName, isSlideLocked } from "../helpers/show"
@@ -25,6 +27,7 @@
     import Icons from "./Icons.svelte"
     import Textbox from "./Textbox.svelte"
     import Zoomed from "./Zoomed.svelte"
+    import { wordsDoNotFit } from "./textFit"
 
     export let showId: string
     export let slide: Slide
@@ -232,6 +235,13 @@
     function updateItemsList(_updater: any = null, _style: any = null) {
         // WIP show scripture style preview as well
         itemsList = setTemplateStyle({ id: showId, index }, currentStyle, clone(slide.items) || [], outputId, slide?.customDynamicValues, true)
+    }
+
+    // an output that shows a few lines at a time has room for them
+    $: isTooLong = icons && !currentStyle.lines && wordsDoNotFit(itemsList)
+    function splitSlide() {
+        if (isLocked || showId !== $activeShow?.id) return
+        menuClick("cut_in_half", true, null, null, null, { id: "slide", data: [{ index, showId }] })
     }
 
     // $: styleTemplate = getStyleTemplate(null, currentStyle)
@@ -448,6 +458,10 @@
                         <span style="color: {$fullColors ? getContrast(color || '') : 'var(--text)'};opacity: 0.85;font-size: 0.9em;">{index + 1}</span>
                         <span class="text" style={name === null || name === "." ? "opacity: 0;" : ""}>{@html name === null || name === "." ? "-" : name || "—"}</span>
 
+                        {#if isTooLong}
+                            <button class="tooLong" data-title={translateText("edit.too_long_tip")} on:mousedown|stopPropagation on:click|stopPropagation={splitSlide}><T id="edit.too_long" /></button>
+                        {/if}
+
                         <!-- group is locked! -->
                         {#if isGroupLocked}
                             <span class="lock"><Icon id="lock" size={0.7} style="color: var(--text);opacity: 0.3;" white /></span>
@@ -515,6 +529,19 @@
     .slide :global(.isSelected) {
         outline: 5px solid var(--text) !important;
         border-radius: 0 !important;
+    }
+
+    .tooLong {
+        flex-shrink: 0;
+        padding: 0 5px;
+        border: none;
+        border-radius: 3px;
+        background-color: #f2b84b;
+        color: #1d1600;
+        font-family: inherit;
+        font-size: 0.8em;
+        font-weight: 600;
+        cursor: pointer;
     }
 
     /* hover highlight */
