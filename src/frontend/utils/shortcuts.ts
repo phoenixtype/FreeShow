@@ -100,7 +100,6 @@ const keys = {
 
         // hide context menu
         if (get(contextActive) || get(topContextActive)) {
-            // timeout so output does not clear
             setTimeout(() => {
                 closeContextMenu()
                 topContextActive.set(false)
@@ -121,7 +120,6 @@ const keys = {
         if (popupId && disablePopupClose.includes(popupId)) return
         if (popupId === "alert" && get(alertMessage) === "actions.closing") return
 
-        // give time so output don't clear also
         setTimeout(() => {
             if (popupId) activePopup.set(null)
             else if (get(selected).id) selected.set({ id: null, data: [] })
@@ -148,6 +146,8 @@ export function shouldOpenReplace() {
     return get(activePage) === "edit" && get(activeEdit) && ((get(activeEdit).type || "show") === "show" || get(activeEdit).type === "overlay" || get(activeEdit).type === "template")
 }
 
+const isOnlyScreen = () => (window.screen as Screen & { isExtended?: boolean }).isExtended === false
+
 export function keydown(e: KeyboardEvent) {
     // don't prevent close event
     if (e.key === "F4" && e.altKey) return
@@ -155,10 +155,11 @@ export function keydown(e: KeyboardEvent) {
     if (isOutputWindow()) {
         const currentOut = get(outputs)[Object.keys(get(outputs))[0]]?.out || {}
         const contentDisplayed = currentOut.slide?.id || currentOut.background?.path || currentOut.background?.id || currentOut.overlays?.length
-        if (e.key === "Escape" && !contentDisplayed) return hideDisplay()
+        // with one screen the words lie over the app itself, and this is the way back to it
+        if (e.key === "Escape" && (!contentDisplayed || isOnlyScreen())) return hideDisplay()
 
         // allow custom shortcuts through main display (could be useful in some cases when you need output over the main app)
-        const allowThroughWindow = ["Escape", "ArrowRight", "ArrowLeft", " ", "PageDown", "PageUp", "Home", "End", ".", "F1", "F2", "F3", "F4", "F5", "F6", "F7"]
+        const allowThroughWindow = ["ArrowRight", "ArrowLeft", " ", "PageDown", "PageUp", "Home", "End", ".", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8"]
         if (allowThroughWindow.includes(e.key)) send(OUTPUT, ["MAIN_SHORTCUT"], { key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey })
 
         return
@@ -355,11 +356,6 @@ let lastF2Time = 0
 
 export const previewShortcuts = {
     // presenter controller keys
-    Escape: () => {
-        // WIP if (allCleared) fullscreen = false
-
-        setTimeout(clearAll)
-    },
     ".": () => {
         if (!presentationControllersKeysDisabled()) clearAll()
     },
@@ -406,6 +402,11 @@ export const previewShortcuts = {
     F7: (e?: KeyboardEvent) => {
         // a key held down would flash the screen black and back
         if (!e?.repeat) toggleBlack()
+        return true
+    },
+    // Escape closes menus and leaves boxes: it must not take the words down with them
+    F8: (e?: KeyboardEvent) => {
+        if (!e?.repeat) clearAll(true)
         return true
     },
 

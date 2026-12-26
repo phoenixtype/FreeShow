@@ -56,8 +56,6 @@
         clear: "SEPARATOR",
 
         "actions.remove_selection": "esc",
-        "clear.all": "esc",
-        // "clear.all": ".",
         "clear.background": "f1",
         "actions.rename": "f2",
         "clear.slide": "f2",
@@ -65,13 +63,13 @@
         "clear.audio": "f4",
         "operator.logo": "f6",
         "operator.black": "f7",
+        "clear.all": "f8",
         // "preview._next_slide": "f5",
         // "preview._next_slide": "Arrow Right",
 
         // "clear.nextTimer": "f5",
         // "from start": "f5",
         // MAC: cmd + shift + f
-        // "main.quick_search": "f8",
         // F11 does not mean fullscreen on macOS (shortcuts.ts)
         ...($os.platform === "darwin" ? {} : { "actions.fullscreen": "f11" }),
 
@@ -93,6 +91,8 @@
 
         "context.addToProject": `Enter`,
         "media.play": `${ctrl} + Enter`,
+        "scripture.show_passage": "Enter",
+        "scripture.add_to_plan": "shift + Enter",
 
         "preview.first": "SEPARATOR",
 

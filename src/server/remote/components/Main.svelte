@@ -55,7 +55,7 @@
         // WIP keyboard shortcuts same as main app
         if ([" ", "ArrowRight", "PageDown"].includes(e.key)) send("API:next_slide")
         else if (["ArrowLeft", "PageUp"].includes(e.key)) send("API:previous_slide")
-        else if (e.key === "Escape") send("API:clear_all")
+        else if (e.key === "F8") send("API:clear_all")
     }
 
     // click when focused

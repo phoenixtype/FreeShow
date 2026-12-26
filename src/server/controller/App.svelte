@@ -118,7 +118,7 @@
 
         if ([" ", "ArrowRight", "PageDown"].includes(e.key)) sendAction("next")
         else if (["ArrowLeft", "PageUp"].includes(e.key)) sendAction("previous")
-        else if (e.key === "Escape") sendAction("clear")
+        else if (e.key === "F8") sendAction("clear")
     }
 
     let windowHeight: number = 0

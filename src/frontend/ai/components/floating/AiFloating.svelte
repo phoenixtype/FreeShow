@@ -220,15 +220,7 @@
         if ((active === document.body || panel?.contains(active)) && opener?.isConnected) opener.focus({ preventScroll: true })
     }
 
-    // Escape in the panel leaves its box and nothing else. Anywhere else it clears the screen, as always.
     let panel: HTMLElement | undefined
-    function onKeydown(e: KeyboardEvent) {
-        // the panel itself holding the focus is not "in its box": Escape clears the screen as usual
-        if (!isOpen || e.key !== "Escape" || document.activeElement === panel || !panel?.contains(document.activeElement)) return
-        e.preventDefault()
-        e.stopImmediatePropagation()
-        ;(document.activeElement as HTMLElement)?.blur()
-    }
 
     function openSettings() {
         settingsTab.set("ai")
@@ -236,7 +228,7 @@
     }
 </script>
 
-<svelte:window bind:innerWidth on:keydown|capture={onKeydown} />
+<svelte:window bind:innerWidth />
 
 {#if !isOpen}
     <SmartAction listening={isListening} />
