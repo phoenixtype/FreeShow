@@ -24,7 +24,7 @@
     import TextInput from "../../inputs/TextInput.svelte"
     import Loader from "../../main/Loader.svelte"
     import Center from "../../system/Center.svelte"
-    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, passageIsUp, playScripture, sanitizeVerseText, screenScripture, scriptureDrawerOpen, scriptureRangeSelect, sortScriptureSelection, splitText, stepFromScreen, swapPreviewBible } from "./scripture"
+    import { createScriptureShow, formatBibleText, getShortBibleName, getVerseIdParts, getVersePartLetter, joinRange, loadJsonBible, moveSelection, outputIsScripture, passageIsUp, playScripture, sanitizeVerseText, screenScripture, scriptureDrawerOpen, scriptureRangeSelect, sortScriptureSelection, splitText, stepFromScreen, stepPage, swapPreviewBible } from "./scripture"
     import { presentPicked, previewFirst, previewPicked } from "../../../scriptural/previewFirst"
 
     export let active: string | null
@@ -1015,6 +1015,9 @@
     $: if ($activeTriggerFunction === "scripture_next") _moveSelection(false)
     $: if ($activeTriggerFunction === "scripture_previous") _moveSelection(true)
     async function _moveSelection(moveLeft: boolean) {
+        // a passage too long for one screen goes on to its next page first
+        if (isActiveInOutput && (await stepPage(moveLeft))) return
+
         // the operator is looking elsewhere: the screen steps on from its own verse, and their place stays
         if (isActiveInOutput && !passageIsUp()) {
             await stepFromScreen(moveLeft)

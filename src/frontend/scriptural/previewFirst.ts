@@ -198,6 +198,9 @@ export function getNextUp(): NextUp | null {
 function nextVerse(up: OutSlide): NextUp | null {
     const verses = get(screenScripture)?.reference?.verses
     const items = up.nextSlides?.[0]
+    // the next page of a long passage is known too
+    const hasNextPage = (up.page || 0) + 1 < (up.pages || 1)
+    if (hasNextPage && hasWords(items)) return { slide: { ...clone(up), tempItems: items, page: (up.page || 0) + 1 }, name: "", send: () => stepScreen("next") }
     if (get(scriptureSettings).splitLongVerses || verses?.length !== 1 || verses[0].length !== 1 || String(verses[0][0]).includes("_") || !hasWords(items)) return null
     return { slide: { ...clone(up), tempItems: items }, name: "", send: () => stepScreen("next") }
 }

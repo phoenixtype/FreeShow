@@ -15,6 +15,7 @@ import { findBestBreak, splitTextContentInHalf } from "../../../show/slides"
 import { bookFitsBible } from "../../../scriptural/ancientRules"
 import { activeProject, activeScripture, activeShow, drawerTabsData, media, notFound, outLocked, overlays, scriptureHistory, scriptures, scripturesCache, scriptureSettings, styles, templates } from "../../../stores"
 import { trackScriptureUsage } from "../../../utils/analytics"
+import { READABLE_SIZE } from "../../slide/textFit"
 import { TemplateHelper } from "../../../utils/templates"
 import { getKey } from "../../../values/keys"
 import { customActionActivation } from "../../actions/actions"
@@ -304,6 +305,10 @@ export interface Passage {
     id?: string
     tabId?: string
     reference?: any
+    /** a passage too long for one screen goes up as pages: which one, of how many, and the verses on it */
+    page?: number
+    pages?: number
+    shown?: string[][]
 }
 
 /** the passage last put on screen, wherever the operator has browsed to since */
@@ -340,6 +345,48 @@ export async function playScripture(source: Passage = pickedPassage()) {
     }
 }
 
+/** Next or previous page of the passage on the screen. Null when it has no more that way. */
+export function turnPage(back: boolean): Promise<void> | null {
+    // a second press can come while the first page is still on its way
+    const up = goingUp?.pages ? goingUp : get(screenScripture)
+    if (get(outLocked) || !up?.pages || !outputIsScripture()) return null
+    const page = (up.page || 0) + (back ? -1 : 1)
+    if (page < 0 || page >= up.pages) return null
+    return playScripture({ ...up, page })
+}
+
+export async function stepPage(back: boolean): Promise<boolean> {
+    const turned = turnPage(back)
+    await turned
+    return !!turned
+}
+
+/** One page of a passage, as a passage of its own. What fits on one screen is its own only page. */
+export function getPage(source: Passage, biblesContent: BibleContent[]): { content: Passage; page: number; pages: Passage[] } {
+    const chapters: (number | string)[] = source.reference?.chapters || []
+    const verses = chapters.flatMap((chapter, i) => sortScriptureSelection(source.reference?.verses?.[i] || []).map((verse) => ({ chapter, verse })))
+    const { full, smallest } = getPageSizes(getScriptureTemplateId())
+    const whole = groupVersesSmartly(verses, biblesContent, smallest).length < 2
+    const groups = whole ? [] : groupVersesSmartly(verses, biblesContent, full)
+    if (groups.length < 2) return { content: source, page: 0, pages: [source] }
+
+    const pages = groups.map((group) => {
+        const inGroup = [...new Set(group.map((a) => a.chapter))]
+        return { ...source, reference: { ...source.reference, chapters: inGroup, verses: inGroup.map((chapter) => group.filter((a) => a.chapter === chapter).map((a) => a.verse)) } }
+    })
+    const page = Math.min(Math.max(source.page || 0, 0), pages.length - 1)
+    return { content: pages[page], page, pages }
+}
+
+// words shrink to a readable size first, and only then become pages, at the size the template gives them
+function getPageSizes(templateId: string) {
+    const fit = new TemplateHelper(templateId).getItems().find((a) => a.lines)?.textFit
+    // words that grow are given the largest size they may have, which says nothing about how many fit
+    const full = getSmartSplitDimensionsFromTemplate(templateId, (size) => (fit === "growToFit" ? Math.min(size, 80) : size))
+    const smallest = fit === "none" ? full : getSmartSplitDimensionsFromTemplate(templateId, (size) => Math.min(size, READABLE_SIZE))
+    return { full, smallest }
+}
+
 /** a saved Bible answers at once and an online one later, and both throw for a book or chapter they lack */
 async function orNull<T>(find: () => T) {
     try {
@@ -351,6 +398,8 @@ async function orNull<T>(find: () => T) {
 
 /** Next or previous from the passage on the screen, while the operator is looking at another one. False when there is nowhere to go. */
 export async function stepFromScreen(back: boolean): Promise<boolean> {
+    if (await stepPage(back)) return true
+
     const up = get(screenScripture)
     const { reference, tabId } = up || {}
     const chapter = Number(reference?.chapters?.[reference.chapters.length - 1])
@@ -388,23 +437,27 @@ export async function stepFromScreen(back: boolean): Promise<boolean> {
 
 /** A passage ready to go up: what the screen would hold, and what puts it there. */
 export async function prepareScripture(source: Passage = pickedPassage()): Promise<{ name: string; slide: OutSlide; background: OutBackground | null; send: () => void } | null> {
-    const loaded = await getActiveScripturesContent(null, source)
+    const whole = await getActiveScripturesContent(null, source)
+    if (!whole?.[0]) return null
+    const wholeRange = buildFullReferenceRange(whole[0].chapters || [], whole[0].activeVerses || [])
+    const wholeName = `${whole[0].book} ${wholeRange || whole[0].chapters[0]}`.trim()
+
+    const { content, page, pages } = getPage(source, whole)
+    const loaded = pages.length > 1 ? await getActiveScripturesContent(null, content) : whole
     if (!loaded?.[0]) return null
     const biblesContent: BibleContent[] = loaded
 
     const selectedChapters = biblesContent[0].chapters || []
     const selectedVerses = biblesContent[0].activeVerses || []
 
-    const { slides, attributions, slideDynamicValues } = await getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses, source }, true)
+    const { slides, attributions, slideDynamicValues } = await getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses, source: content }, true)
 
-    const fullReferenceRange = buildFullReferenceRange(selectedChapters, selectedVerses)
     // include every selected chapter/verse in the displayed reference label
     const { id, subverse } = getVerseIdParts(selectedVerses[0]?.[0])
     const showSplitSuffix = get(scriptureSettings).splitLongVersesSuffix
     const value = `${id}${showSplitSuffix && subverse ? getVersePartLetter(subverse) : ""}`
 
     const categoryId = source.tabId || ""
-    const passage = `${biblesContent[0].book} ${fullReferenceRange || biblesContent[0].chapters[0]}`.trim()
 
     const _template = new TemplateHelper(getScriptureTemplateId())
     const attributionString = getMergedAttribution(biblesContent, attributions)
@@ -413,7 +466,7 @@ export async function prepareScripture(source: Passage = pickedPassage()): Promi
     const tempItems: Item[] = slides[0] || []
 
     const [previousSlides, nextSlides] = await Promise.all([getPreviousSlides(), getNextSlides()])
-    const slide: OutSlide = { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0] } as OutSlide
+    const slide: OutSlide = { id: "temp", categoryId, tempItems, previousSlides, nextSlides, attributionString, translations: biblesContent.length, settings, customDynamicValues: slideDynamicValues[0], ...(pages.length > 1 ? { page, pages: pages.length } : {}) } as OutSlide
 
     // template background, in the style's media "fit"
     let background: OutBackground | null = null
@@ -423,10 +476,12 @@ export async function prepareScripture(source: Passage = pickedPassage()): Promi
         background = { path: templateBackground, loop: true, muted: true, ...getMediaStyle(get(media)[templateBackground], currentStyle) }
     }
 
-    return { name: passage, slide, background, send }
+    return { name: wholeName, slide, background, send }
 
     function send() {
-        addToHistory()
+        // the same passage goes on when its page is turned
+        const isTurned = page > 0
+        if (!isTurned) addToHistory()
 
         if (!outputIsScripture()) {
             // trigger action activation
@@ -436,14 +491,14 @@ export async function prepareScripture(source: Passage = pickedPassage()): Promi
         }
 
         setOutput("slide", clone(slide))
-        screenScripture.set(source)
+        screenScripture.set({ ...source, page, pages: pages.length, shown: content.reference?.verses })
 
         // track
         biblesContent.forEach((translation) => {
-            if (!translation) return
+            if (!translation || isTurned) return
             const name = translation.version || ""
             const apiId = translation.isApi ? get(scriptures)[translation.id]?.id || translation.id || "" : null
-            if (name || apiId) trackScriptureUsage(name, apiId, passage)
+            if (name || apiId) trackScriptureUsage(name, apiId, wholeName)
         })
 
         if (background) setOutput("background", clone(background))
@@ -463,7 +518,7 @@ export async function prepareScripture(source: Passage = pickedPassage()): Promi
                 book: biblesContent[0].bookId,
                 chapter: biblesContent[0].chapters[0],
                 verse: selectedVerses[0],
-                reference: `${biblesContent[0].book} ${fullReferenceRange || `${biblesContent[0].chapters[0]}:${value}`}`.trim(),
+                reference: `${biblesContent[0].book} ${wholeRange || `${biblesContent[0].chapters[0]}:${value}`}`.trim(),
                 text: getSplittedVerses(biblesContent[0].verses?.[0])[selectedVerses[0]?.[0]] || biblesContent[0].verses[selectedVerses[0]?.[0]] || ""
             }
             // WIP multiple verses, play from another version
@@ -476,24 +531,33 @@ export async function prepareScripture(source: Passage = pickedPassage()): Promi
         })
     }
 
+    async function getPageSlides(index: number) {
+        const at = pages[index]
+        const there = (await getActiveScripturesContent(null, at)) || []
+        return [(await getScriptureSlidesNew({ biblesContent: there, selectedChapters: there[0]?.chapters || [], selectedVerses: there[0]?.activeVerses || [], source: at }, true)).slides[0]]
+    }
     async function getPreviousSlides() {
+        if (page > 0) return getPageSlides(page - 1)
+
         const lowestIndex = getVerseId([...selectedVerses[0]].sort((a, b) => getVerseId(a) - getVerseId(b))[0])
 
         const promises: any[] = []
         for (let i = 1; i <= includeCount; i++) {
             const verseIndex = lowestIndex - i
-            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source }, true, true).then((res) => res.slides[0]))
+            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source: content }, true, true).then((res) => res.slides[0]))
         }
 
         return Promise.all(promises)
     }
     async function getNextSlides() {
+        if (page < pages.length - 1) return getPageSlides(page + 1)
+
         const highestIndex = getVerseId([...selectedVerses[0]].sort((a, b) => getVerseId(b) - getVerseId(a))[0])
 
         const promises: any[] = []
         for (let i = 1; i <= includeCount; i++) {
             const verseIndex = highestIndex + i
-            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source }, true, true).then((res) => res.slides[0]))
+            promises.push(getScriptureSlidesNew({ biblesContent, selectedChapters, selectedVerses: [[verseIndex]], source: content }, true, true).then((res) => res.slides[0]))
         }
 
         return Promise.all(promises)
@@ -729,7 +793,7 @@ function splitContent(content: BibleContent[], perSlide: number): BibleContent[]
 }
 
 // SMART SPLIT VERSES TO FIT ON SLIDES
-export function getSmartSplitDimensionsFromTemplate(templateId: string): { charsPerLine: number; linesCount: number } {
+export function getSmartSplitDimensionsFromTemplate(templateId: string, sized: (fontSize: number) => number = (size) => size): { charsPerLine: number; linesCount: number } {
     const _template = new TemplateHelper(templateId)
     const textbox = _template.getItems().find((a) => a.lines)
     const itemStyle = textbox?.style || ""
@@ -749,6 +813,7 @@ export function getSmartSplitDimensionsFromTemplate(templateId: string): { chars
     let fontSize = 80
     const fontSizeMatch = textStyle.match(/font-size:\s*([\d.]+)(px)?/) || itemStyle.match(/font-size:\s*([\d.]+)(px)?/)
     if (fontSizeMatch) fontSize = parseFloat(fontSizeMatch[1])
+    fontSize = sized(fontSize)
 
     const lineHeightMatch = textStyle.match(/line-height:\s*([\d.]+)/) || itemStyle.match(/line-height:\s*([\d.]+)/)
     const lineHeightRatio = lineHeightMatch ? parseFloat(lineHeightMatch[1]) : 1.35
@@ -826,9 +891,8 @@ function estimateLinesForVerses(verses: { text: string; verseId: string }[], cha
     return lines
 }
 
-export function groupVersesSmartly(allVersesInOrder: { chapter: number | string; verse: number | string }[], biblesContent: BibleContent[]): { chapter: number | string; verse: number | string }[][] {
-    const templateId = getScriptureTemplateId()
-    const { charsPerLine, linesCount } = getSmartSplitDimensionsFromTemplate(templateId)
+export function groupVersesSmartly(allVersesInOrder: { chapter: number | string; verse: number | string }[], biblesContent: BibleContent[], size = getSmartSplitDimensionsFromTemplate(getScriptureTemplateId())): { chapter: number | string; verse: number | string }[][] {
+    const { charsPerLine, linesCount } = size
     const versesOnIndividualLines = get(scriptureSettings).versesOnIndividualLines
 
     const groups: { chapter: number | string; verse: number | string }[][] = []

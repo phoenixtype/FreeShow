@@ -2,7 +2,7 @@
 import { get } from "svelte/store"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const app = vi.hoisted(() => ({ sent: [] as any[], bibles: {} as any }))
+const app = vi.hoisted(() => ({ sent: [] as any[], bibles: {} as any, template: [] as any[] }))
 vi.mock("json-bible", () => ({ default: async (data: any) => app.bibles[data.key] }))
 vi.mock("../../helpers/output", async () => {
     const { get } = await import("svelte/store")
@@ -22,7 +22,7 @@ vi.mock("../../../utils/language", () => ({ translateText: (text: string) => tex
 vi.mock("../../../utils/templates", () => ({
     TemplateHelper: class {
         getPlainText = () => "{scripture_text}"
-        getItems = () => []
+        getItems = () => app.template
         getSetting = () => undefined
         createSlides = () => [[]]
         runActions = () => {}
@@ -42,8 +42,8 @@ vi.mock("../../../utils/analytics", () => ({ trackScriptureUsage: vi.fn() }))
 vi.mock("../../helpers/history", () => ({ history: vi.fn() }))
 vi.mock("../../../IPC/main", () => ({ requestMain: async () => null, sendMain: vi.fn() }))
 
-import { activeScripture, drawerTabsData, outputs, scriptures, scripturesCache, scriptureSettings } from "../../../stores"
-import { passageIsUp, playScripture, screenScripture, stepFromScreen } from "./scripture"
+import { activeScripture, drawerTabsData, outLocked, outputs, scriptures, scripturesCache, scriptureSettings } from "../../../stores"
+import { passageIsUp, playScripture, screenScripture, stepFromScreen, stepPage } from "./scripture"
 
 const LONG = "one two three four five six seven eight nine ten, eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen"
 const words = (chapter: number, verse: number) => (chapter === 1 && verse === 3 ? LONG : `chapter ${chapter} verse ${verse}`)
@@ -69,6 +69,7 @@ const onScreen = () => {
 
 beforeEach(async () => {
     app.sent.length = 0
+    app.template = []
     app.bibles = { kjv: bible([4, 3]) }
     outputs.set({ main: { active: true, enabled: true, out: {} } } as any)
     scriptures.set({ kjv: { name: "KJV" }, web: { name: "WEB" } } as any)
@@ -125,5 +126,116 @@ describe("the passage on the screen", () => {
         expect(onScreen()).toBe("1:3_2")
         await stepFromScreen(true)
         expect(onScreen()).toBe("1:3_1")
+    })
+})
+
+describe("a passage too long for one screen", () => {
+    // 80 px words in the box of the shipped template: about 45 letters a line and 8 lines
+    const box = (extra = {}) => [{ style: "top:150px;left:50px;height:780px;width:1820px;", lines: [{ align: "", text: [{ value: "{scripture_text}", style: "font-size: 80px;" }] }], ...extra }]
+    const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i))
+    const verse = "The Lord is my shepherd; I shall not want. He maketh me to lie down in green pastures"
+    let tab = ""
+    let made = 0
+    const psalms = (texts: string[]) => {
+        const book = bible([texts.length, 3])
+        const plain = book.getBook
+        book.getBook = () => {
+            const found = plain()
+            return {
+                ...found,
+                getChapter: (number: number) => {
+                    const chapter = found.getChapter(number)
+                    return number === 1 ? { ...chapter, getVerse: (v: number) => ({ getHTML: () => texts[Number(v) - 1] || "", getText: () => texts[Number(v) - 1] || "" }) } : chapter
+                }
+            }
+        }
+        // a loaded Bible is kept, so each one here has its own id
+        tab = `psalms${++made}`
+        app.bibles = { [tab]: book }
+        scriptures.set({ [tab]: { name: "KJV" } } as any)
+        scripturesCache.set({ [tab]: { key: tab, books: [] } } as any)
+    }
+    const slide = () => app.sent.filter((a) => a.type === "slide").at(-1).data
+    const pages = () => `${(slide().page || 0) + 1}/${slide().pages || 1}`
+
+    beforeEach(() => {
+        app.template = box()
+        psalms(Array(12).fill(verse))
+    })
+
+    it("stays on one screen while it reads well", async () => {
+        pick(1, range(1, 4), tab)
+        await playScripture()
+        expect(pages()).toBe("1/1")
+        expect(await stepPage(false)).toBe(false)
+    })
+
+    it("goes up as pages that Next and Previous walk through, and no verse is lost", async () => {
+        pick(1, range(1, 12), tab)
+        await playScripture()
+        const count = slide().pages
+        expect(count).toBeGreaterThan(1)
+        expect(pages()).toBe(`1/${count}`)
+        // the whole passage is what is up, on whichever page
+        expect(passageIsUp()).toBe(true)
+
+        const shown = [get(screenScripture)!.shown]
+        for (let i = 1; i < count; i++) {
+            expect(await stepPage(false)).toBe(true)
+            expect(pages()).toBe(`${i + 1}/${count}`)
+            expect(passageIsUp()).toBe(true)
+            shown.push(get(screenScripture)!.shown)
+        }
+        expect(shown.flat(2)).toEqual(range(1, 12))
+        expect(await stepPage(false)).toBe(false)
+        expect(await stepPage(true)).toBe(true)
+        expect(pages()).toBe(`${count - 1}/${count}`)
+    })
+
+    it("leaves the passage after its last page, for the verse that follows", async () => {
+        pick(1, range(1, 11), tab)
+        await playScripture()
+        const count = slide().pages
+        for (let i = 1; i < count; i++) await stepFromScreen(false)
+        expect(pages()).toBe(`${count}/${count}`)
+        await stepFromScreen(false)
+        expect(onScreen()).toBe("1:12")
+        expect(pages()).toBe("1/1")
+    })
+
+    it("has the next page ready for the preview and the stage", async () => {
+        pick(1, range(1, 12), tab)
+        await playScripture()
+        expect(slide().nextSlides).toHaveLength(1)
+        await stepPage(false)
+        expect(slide().previousSlides).toHaveLength(1)
+    })
+
+    it("does not cut one long verse: that one shrinks", async () => {
+        psalms([Array(12).fill(verse).join(" ")])
+        pick(1, ["1"], tab)
+        await playScripture()
+        expect(pages()).toBe("1/1")
+    })
+
+    it("makes pages sooner when the template says words may not shrink, and is not fooled by one that fills the box", async () => {
+        pick(1, range(1, 5), tab)
+        await playScripture()
+        expect(pages()).toBe("1/1")
+        app.template = box({ textFit: "none" })
+        await playScripture()
+        expect(slide().pages).toBe(2)
+        app.template = box({ textFit: "growToFit", lines: [{ align: "", text: [{ value: "{scripture_text}", style: "font-size: 800px;" }] }] })
+        await playScripture()
+        expect(pages()).toBe("1/1")
+    })
+
+    it("a locked screen turns no page", async () => {
+        pick(1, range(1, 12), tab)
+        await playScripture()
+        outLocked.set(true)
+        await stepPage(false)
+        expect(get(screenScripture)!.page).toBe(0)
+        outLocked.set(false)
     })
 })

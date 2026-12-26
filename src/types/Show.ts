@@ -668,8 +668,8 @@ export interface OutSlide {
     // layout: ID ?
     name?: string // mostly used for PDFs
     type?: ShowType // mostly used for PDFs
-    page?: number // PDF
-    pages?: number // PDF
+    page?: number // PDF, or a passage too long for one screen
+    pages?: number
     screen?: { id: string; name?: string } // PPT
 
     translations?: number // scripture translations count (for style template)

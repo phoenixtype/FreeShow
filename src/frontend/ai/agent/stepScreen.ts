@@ -1,7 +1,7 @@
 import { get } from "svelte/store"
 import { OutputHelper } from "../../components/helpers/OutputHelper"
 import { getFirstActiveOutput } from "../../components/helpers/output"
-import { scriptureDrawerOpen } from "../../components/drawer/bible/scripture"
+import { scriptureDrawerOpen, stepPage } from "../../components/drawer/bible/scripture"
 import { outLocked } from "../../stores"
 import { triggerFunction } from "../../utils/common"
 import { passageStep } from "../manager/passageStep"
@@ -23,6 +23,7 @@ export async function stepScreen(direction: "next" | "previous"): Promise<boolea
         return true
     }
 
+    if (await stepPage(direction === "previous")) return true
     const step = await passageStep({ type: "verse-step", delta: direction === "next" ? 1 : -1 })
     return step ? presentPassage(step.reference, step.id) : false
 }

@@ -6,6 +6,7 @@
     import { activeEdit, activePage, activeScripture, activeStyle, drawerTabsData, media, outLocked, outputs, scriptureSettings, settingsTab, styles, templates } from "../../../stores"
     import { presentPicked } from "../../../scriptural/previewFirst"
     import { setDefaultScriptureTemplates } from "../../../utils/createData"
+    import { translateText } from "../../../utils/language"
     import { confirmCustom } from "../../../utils/popup"
     import { mediaExtensions } from "../../../values/extensions"
     import T from "../../helpers/T.svelte"
@@ -24,13 +25,15 @@
     import Media from "../../output/layers/Media.svelte"
     import Textbox from "../../slide/Textbox.svelte"
     import Zoomed from "../../slide/Zoomed.svelte"
-    import { createScriptureShow, getActiveScripturesContent, getMergedAttribution, getScriptureSlidesNew, passageIsUp, screenScripture, textKeys, useOldScriptureSystem } from "../bible/scripture"
+    import { createScriptureShow, getActiveScripturesContent, getMergedAttribution, getPage, getScriptureSlidesNew, passageIsUp, pickedPassage, screenScripture, textKeys, useOldScriptureSystem, type Passage } from "../bible/scripture"
 
     export let optionsOpen: boolean
 
     // the screen can hold another verse than the one picked here
     $: isUp = [passageIsUp({ ...$activeScripture, tabId: activeScriptureId }), $outputs, $screenScripture][0]
 
+    let source: Passage | undefined
+    let pageCount = 1
     let biblesContent: BibleContent[] = []
     let selectedChapters: number[] = []
     let selectedVerses: (number | string)[][] = []
@@ -39,8 +42,14 @@
 
     $: if (activeScriptureId || $activeScripture.reference) loadScriptureData()
     async function loadScriptureData() {
-        const content = await getActiveScripturesContent()
+        const picked = pickedPassage()
+        let content = await getActiveScripturesContent(null, picked)
+        // a long passage: the first page, as it will go up
+        const { content: firstPage, pages } = getPage(picked, content || [])
+        if (pages.length > 1) content = await getActiveScripturesContent(null, firstPage)
         if (content?.length) {
+            source = firstPage
+            pageCount = pages.length
             biblesContent = content
             selectedChapters = biblesContent[0]?.chapters || []
             selectedVerses = biblesContent[0]?.activeVerses || []
@@ -69,7 +78,7 @@
     }
 
     $: {
-        if (selectedVerses.length || $scriptureSettings) getSlides({ biblesContent, selectedChapters, selectedVerses })
+        if (selectedVerses.length || $scriptureSettings) getSlides({ biblesContent, selectedChapters, selectedVerses, source })
         else slides = [[]]
     }
     async function getSlides(data: any) {
@@ -218,7 +227,9 @@
 
     {#if selectedVerses.length}
         <div class="live">
-            <p class="where" class:isUp><T id={isUp ? "preview.on_screen" : "preview.not_on_screen"} /></p>
+            <p class="where" class:isUp>
+                <T id={isUp ? "preview.on_screen" : "preview.not_on_screen"} />{#if pageCount > 1}, {translateText("preview.pages").replace("{0}", String(pageCount))}{/if}
+            </p>
             <MaterialButton variant="contained" icon={isUp ? "refresh" : "play"} disabled={$outLocked} title={isUp ? "preview._update" : "preview.go_live"} on:click={presentPicked}>
                 <T id={isUp ? "preview.refresh" : "preview.go_live"} />
             </MaterialButton>

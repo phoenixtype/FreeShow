@@ -7,6 +7,7 @@ import { AudioPlayer } from "../../audio/audioPlayer"
 import { sendMain } from "../../IPC/main"
 import { activeFocus, activeProject, activeShow, focusMode, outLocked, outputs, outputSlideCache, projects, showsCache, special } from "../../stores"
 import { playFolder, togglePlayingMedia } from "../../utils/shortcuts"
+import { turnPage } from "../drawer/bible/scripture"
 import { openProjectItem } from "../show/project"
 import { clone } from "./array"
 import { getAllActiveOutputIds, isOutputBound, setOutput } from "./output"
@@ -26,6 +27,10 @@ export class OutputHelper {
         if (lastAdvanceSource && lastAdvanceSource !== source && now - lastAdvanceTime < ADVANCE_DEBOUNCE_DIFF_SOURCE_MS) return
         lastAdvanceTime = now
         lastAdvanceSource = source
+
+        // a passage too long for one screen: its pages come first
+        const key = typeof e === "string" ? e : e.key
+        if (key !== "Home" && key !== "End" && turnPage(["previous", "ArrowLeft", "PageUp"].includes(key))) return
 
         getAllActiveOutputIds().forEach((id) => {
             if (typeof e === "string") this.advanceOutput(id, e === "next" ? "ArrowRight" : "ArrowLeft")
