@@ -1,5 +1,8 @@
 <script lang="ts">
-    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, resized, slideTimers, special } from "../../../stores"
+    import { onMount } from "svelte"
+    import type { OutData } from "../../../../types/Output"
+    import { previewFirst } from "../../../scriptural/previewFirst"
+    import { actions, activePage, activePopup, activeShow, activeTimers, contextActive, groups, guideActive, isOptimizedMode, outLocked, outputs, overlayTimers, playingAudio, playingMetronome, resized, slideTimers, special, styles } from "../../../stores"
     import { DEFAULT_WIDTH, isDarkTheme } from "../../../utils/common"
     import { formatSearch } from "../../../utils/search"
     import { getNormalizedKey, previewCtrlShortcuts, previewShortcuts } from "../../../utils/shortcuts"
@@ -8,13 +11,14 @@
     import { getSlideText } from "../../edit/scripts/textStyle"
     import Icon from "../../helpers/Icon.svelte"
     import T from "../../helpers/T.svelte"
-    import { getActiveOutputs, getFirstOutputIdWithBackground, isOutCleared, outputSlideHasContent, setOutput } from "../../helpers/output"
+    import { getActiveOutputs, getFirstOutputIdWithBackground, getResolution, isOutCleared, outputSlideHasContent, setOutput } from "../../helpers/output"
     import { getLayoutRef } from "../../helpers/show"
     import { getFewestOutputLines, getItemWithMostLines, playNextGroup, playPreviousGroup, updateOut } from "../../helpers/showActions"
     import { _show } from "../../helpers/shows"
     import { newSlideTimer } from "../../helpers/tick"
     import Button from "../../inputs/Button.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
+    import Output from "../Output.svelte"
     import ShowActions from "../ShowActions.svelte"
     import Audio from "../tools/Audio.svelte"
     import MediaControls from "../tools/MediaControls.svelte"
@@ -23,6 +27,7 @@
     import Show from "../tools/Show.svelte"
     import TimerControls from "../tools/TimerControls.svelte"
     import ClearButtons from "./ClearButtons.svelte"
+    import { fitPictures } from "./fitPictures"
     import IcecastStatus from "./IcecastStatus.svelte"
     import MultiOutputs from "./MultiOutputs.svelte"
     import PreviewFirst from "./PreviewFirst.svelte"
@@ -248,61 +253,122 @@
     const light = !isDarkTheme()
     $: isOptimized = $isOptimizedMode
     $: isSplitted = $resized.rightPanel > DEFAULT_WIDTH * 1.8
+
+    // ROOM: the live controls keep their place, and the pictures take what is left
+
+    let area: HTMLElement | undefined
+    let after: OutData | null = null
+    let nothingToClear = false
+    let panelHeight = 0
+    let picturesWidth = 0
+    let controlsHeight = 0
+
+    const SHORT_PANEL = 480
+    // the clear buttons take their room before they show, so that nothing moves when a slide goes up
+    const CLEAR_HEIGHT = 135
+    const CLEAR_HEIGHT_SHORT = 85
+    const OUTPUT_LABEL = 24
+
+    onMount(() => {
+        const panel = area?.parentElement
+        if (!panel) return
+        const observer = new ResizeObserver(() => (panelHeight = panel.clientHeight))
+        observer.observe(panel)
+        return () => observer.disconnect()
+    })
+
+    $: isShowPage = $activePage === "show"
+    $: afterGoLive = isShowPage && $previewFirst
+    $: short = panelHeight > 0 && panelHeight < SHORT_PANEL
+    $: nextResolution = getResolution(null, [$outputs, $styles], false, outputId || "", currentOutput?.out?.scene?.style)
+    $: nextHeight = (picturesWidth * nextResolution.height) / nextResolution.width
+    $: room = panelHeight - controlsHeight - (nothingToClear ? (short ? CLEAR_HEIGHT_SHORT : CLEAR_HEIGHT) : 0) - 10
+    $: fit = isShowPage && panelHeight ? fitPictures([...(enablePreview ? [getLiveHeight(picturesWidth, $outputs, $special.outputPreviewGrid)] : []), ...(afterGoLive ? [nextHeight] : [])], room) : { scale: 1, side: false }
+
+    // as MultiOutputs lays them out
+    function getLiveHeight(width: number, _updater: any, grid: number | undefined) {
+        const enabled = Object.keys($outputs).filter((id) => $outputs[id].enabled)
+        const shown = enabled.length > 1 ? enabled.filter((id) => !$outputs[id].hideFromPreview) : enabled
+        const columns = enabled.length > 1 ? Math.min(grid || 2, Math.max(1, shown.length)) : 1
+        const heights = shown.map((id) => {
+            const { width: w, height: h } = getResolution(null, [$outputs, $styles], false, id, $outputs[id].out?.scene?.style)
+            return ((width / columns) * h) / w + (enabled.length > 1 ? OUTPUT_LABEL : 0)
+        })
+        return Math.max(0, ...heights) * Math.ceil(shown.length / columns)
+    }
 </script>
 
 <svelte:window on:keydown={keydown} />
 
-<div id="previewArea" class="main">
-    {#if enablePreview}
-        <div class="top">
-            <MaterialButton class="hide" icon="hide" style="z-index: 2;" title="preview._hide_preview" on:click={() => (enablePreview = false)} />
-            <!-- disable before hiding: disableTransitions={!enablePreview} -->
-            <MultiOutputs />
-            <div class="preview-meter">
-                <AudioMeter channelId="main" preview />
-            </div>
+<div id="previewArea" class="main" class:show={isShowPage} bind:this={area}>
+    {#if enablePreview || afterGoLive}
+        <div class="pictures" class:side={fit.side} bind:clientWidth={picturesWidth}>
+            {#if enablePreview}
+                <div class="top" style={isShowPage ? `width: ${fit.scale * 100}%;` : ""}>
+                    <MaterialButton class="hide" icon="hide" style="z-index: 2;" title="preview._hide_preview" on:click={() => (enablePreview = false)} />
+                    <!-- disable before hiding: disableTransitions={!enablePreview} -->
+                    <MultiOutputs />
+                    <div class="preview-meter">
+                        <AudioMeter channelId="main" preview />
+                    </div>
+                </div>
+            {/if}
+            {#if afterGoLive}
+                <div class="next" style="width: {fit.scale * 100}%;aspect-ratio: {nextResolution.width}/{nextResolution.height};">
+                    {#if after && outputId}
+                        <Output {outputId} style="width: 100%;height: 100%;" outOverride={after} mirror />
+                    {:else}
+                        <p class="nothing"><T id="preview.nothing" /></p>
+                    {/if}
+                </div>
+            {/if}
         </div>
-    {:else}
+    {/if}
+    {#if !enablePreview}
         <Button on:click={() => (enablePreview = true)} style="width: 100%;" center dark>
             <Icon id="eye" right />
             <T id="preview.show_preview" />
         </Button>
     {/if}
 
-    <!-- also with the live picture hidden: clicks still go to it -->
-    {#if $activePage === "show"}
-        <PreviewFirst />
-    {/if}
+    <div class="controls" bind:offsetHeight={controlsHeight}>
+        <!-- also with the live picture hidden: clicks still go to it -->
+        {#if isShowPage}
+            <PreviewFirst bind:after />
+        {/if}
 
-    {#if enablePreview}
-        <div class="section" style="margin-bottom: 2px;" class:float={!isSplitted && $activePage !== "show" && $activePage !== "settings"} class:light class:isOptimized>
-            <ShowActions {currentOutput} {ref} {linesIndex} {maxLines} />
-        </div>
-    {/if}
+        {#if enablePreview}
+            <div class="section" style="margin-bottom: 2px;" class:float={!isSplitted && $activePage !== "show" && $activePage !== "settings"} class:light class:isOptimized>
+                <ShowActions {currentOutput} {ref} {linesIndex} {maxLines} />
+            </div>
+        {/if}
 
-    {#if $activePage === "show"}
-        <div class="section clear-btns" style="margin-top: 2px;">
-            <ClearButtons bind:autoChange activeClear={updatedActiveClear} on:update={(e) => (activeClear = e.detail)} />
+        {#if isShowPage}
+            <div class="section clear-btns" class:short style="margin-top: 2px;">
+                <ClearButtons bind:empty={nothingToClear} bind:autoChange activeClear={updatedActiveClear} on:update={(e) => (activeClear = e.detail)} />
 
-            {#if updatedActiveClear === "background"}
-                <MediaControls currentOutput={currentBgOutput} outputId={backgroundOutputId} />
-            {:else if updatedActiveClear === "slide"}
-                <Show {currentOutput} {ref} {linesIndex} {maxLines} />
-            {:else if updatedActiveClear === "overlays"}
-                <Overlay {currentOutput} />
-            {:else if updatedActiveClear === "audio"}
-                <Audio />
-            {:else if updatedActiveClear === "nextTimer"}
-                {#if Object.keys($overlayTimers).length}
-                    <!-- WIP display overlay timer time -->
-                {:else if timer?.timer}
-                    <NextTimer {currentOutput} timer={timer?.timer ? timer : { time: 0, paused: true, timer: {} }} />
-                {:else if $activeTimers}
-                    <TimerControls />
+                {#if updatedActiveClear === "background"}
+                    <MediaControls currentOutput={currentBgOutput} outputId={backgroundOutputId} />
+                {:else if updatedActiveClear === "slide"}
+                    <Show {currentOutput} {ref} {linesIndex} {maxLines} />
+                {:else if updatedActiveClear === "overlays"}
+                    <Overlay {currentOutput} />
+                {:else if updatedActiveClear === "audio"}
+                    <Audio />
+                {:else if updatedActiveClear === "nextTimer"}
+                    {#if Object.keys($overlayTimers).length}
+                        <!-- WIP display overlay timer time -->
+                    {:else if timer?.timer}
+                        <NextTimer {currentOutput} timer={timer?.timer ? timer : { time: 0, paused: true, timer: {} }} />
+                    {:else if $activeTimers}
+                        <TimerControls />
+                    {/if}
                 {/if}
-            {/if}
-        </div>
+            </div>
+        {/if}
+    </div>
 
+    {#if isShowPage}
         <IcecastStatus />
         <SpotifyController />
     {/if}
@@ -314,6 +380,58 @@
         flex: 1;
         min-width: 50%;
         position: relative;
+    }
+
+    /* nothing lies over anything: a panel too low for the controls alone scrolls */
+    .main.show {
+        flex: 0 0 auto;
+        max-height: 100%;
+        overflow: hidden auto;
+    }
+    .pictures {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 4px;
+    }
+    .pictures.side {
+        flex-direction: row;
+        align-items: flex-start;
+        justify-content: space-between;
+    }
+    .main:not(.show) .top {
+        width: 100%;
+    }
+
+    .next {
+        position: relative;
+        flex-shrink: 0;
+        overflow: hidden;
+        border-radius: 4px;
+        background-color: var(--primary-darkest);
+    }
+    /* tells it from the live picture */
+    .next::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border: 2px solid var(--connected);
+        border-radius: 4px;
+        pointer-events: none;
+    }
+    /* a video's own controls stay out of it */
+    .next :global(.main) {
+        pointer-events: none;
+    }
+    .nothing {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 10px;
+        text-align: center;
+        white-space: normal;
+        opacity: 0.7;
     }
 
     .top {
@@ -363,10 +481,21 @@
         transition: transform 0.2s ease;
     }
 
-    .section.clear-btns {
-        position: sticky;
-        bottom: 5px;
-        z-index: 10;
+    /* a low window: Black, Logo, Message and Clear all share a line */
+    .section.clear-btns.short {
+        flex-flow: row wrap;
+        align-items: center;
+        justify-content: center;
+    }
+    .section.clear-btns.short :global(.clear:not(.empty)) {
+        display: contents;
+    }
+    .section.clear-btns.short :global(.clear .only) {
+        display: none;
+    }
+    .section.clear-btns.short :global(.clear > .group),
+    .section.clear-btns.short > :global(:not(.cover, .clear)) {
+        flex-basis: 100%;
     }
 
     .section.float {

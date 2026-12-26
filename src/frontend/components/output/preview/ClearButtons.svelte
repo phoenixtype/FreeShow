@@ -115,6 +115,10 @@
             }, 400)
         }, 400)
     }
+
+    /** nothing is up and nothing can come back: there is nothing to clear */
+    export let empty = false
+    $: empty = allCleared && audioCleared && !$outputCache
 </script>
 
 <!-- outside the clear buttons, which hide when nothing is up: these are for an empty screen too -->
@@ -133,8 +137,7 @@
     </MaterialButton>
 </span>
 
-<!-- nothing is up and nothing can come back: there is nothing to clear -->
-<div class="clear" class:empty={allCleared && audioCleared && !$outputCache} data-title={translateText("guide_description.output_clear", $dictionary)}>
+<div class="clear" class:empty data-title={translateText("guide_description.output_clear", $dictionary)}>
     {#if !sceneCleared}
         <span class="group" style="border-bottom: 1px solid var(--primary-darker);">
             <div class="combinedButton">

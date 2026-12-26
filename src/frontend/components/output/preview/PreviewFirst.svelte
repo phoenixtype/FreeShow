@@ -1,19 +1,19 @@
-<!-- The switch for Preview first, and with it on, what the screen would look like after Go live -->
+<!-- The switch for Preview first, and with it on, Go live. The picture of it is drawn by Preview.svelte, from "after" -->
 <script lang="ts">
     import type { OutData } from "../../../../types/Output"
     import type { OutBackground, OutSlide } from "../../../../types/Show"
     import { clearPreview, findSlideBackground, getNextUp, goLive, previewed, previewFirst, setPreviewFirst, withSlide, type NextUp } from "../../../scriptural/previewFirst"
-    import { activeFocus, activePage, activePopup, activeShow, contextActive, focusMode, guideActive, outLocked, outputs, outputSlideCache, quickSearchActive, showsCache, styles } from "../../../stores"
+    import { activeFocus, activePage, activePopup, activeShow, contextActive, focusMode, guideActive, outLocked, outputs, outputSlideCache, quickSearchActive, showsCache } from "../../../stores"
     import { isTypingTarget } from "../../../utils/shortcutsHelper"
-    import { getFirstActiveOutput, getResolution } from "../../helpers/output"
+    import { getFirstActiveOutput } from "../../helpers/output"
     import T from "../../helpers/T.svelte"
     import MaterialButton from "../../inputs/MaterialButton.svelte"
     import MaterialToggleSwitch from "../../inputs/MaterialToggleSwitch.svelte"
-    import Output from "../Output.svelte"
+
+    /** what the screen would show after Go live */
+    export let after: OutData | null = null
 
     $: output = getFirstActiveOutput($outputs)
-    $: outputId = output?.id || ""
-    $: resolution = getResolution(null, [$outputs, $styles], false, outputId, output?.out?.scene?.style)
 
     // with nothing chosen, what Next would put up
     let next: NextUp | null = null
@@ -49,39 +49,33 @@
 
 <div class="previewFirst">
     {#if $previewFirst}
-        <div class="screen" style="aspect-ratio: {resolution.width}/{resolution.height};">
-            {#if after && outputId}
-                <Output {outputId} style="width: 100%;height: 100%;" outOverride={after} mirror />
-            {:else}
-                <p class="nothing"><T id="preview.nothing" /></p>
-            {/if}
-        </div>
-
-        {#if after}
+        <div class="row">
             <p class="name" data-title={name}>
                 {#if $previewed?.removes}
                     <T id="preview.takes_off" replace={[name]} />
                 {:else if $previewed}
                     {name}
-                {:else}
+                {:else if after}
                     <T id="preview.next_up" />{name ? `: ${name}` : ""}
                 {/if}
             </p>
-            <div class="row">
-                {#if $previewed}
-                    <MaterialButton title="preview.clear" on:click={clearPreview}>
-                        <T id="clear.general" />
-                    </MaterialButton>
-                {/if}
-                <MaterialButton variant="contained" icon="play" disabled={$outLocked} title={$outLocked ? "operator.screen_locked" : "preview.go_live [Enter]"} on:click={goLive}>
-                    <T id="preview.go_live" />
+            {#if $previewed}
+                <MaterialButton style="padding: 2px 8px;min-height: 0;" title="preview.clear" on:click={clearPreview}>
+                    <T id="clear.general" />
                 </MaterialButton>
-            </div>
-        {/if}
+            {/if}
+        </div>
     {/if}
 
-    <div class="switch">
-        <MaterialToggleSwitch label="preview.first" title="preview.first_hint" checked={$previewFirst} on:change={(e) => setPreviewFirst(e.detail)} />
+    <div class="row">
+        <div class="switch">
+            <MaterialToggleSwitch label="preview.first" title="preview.first_hint" checked={$previewFirst} on:change={(e) => setPreviewFirst(e.detail)} />
+        </div>
+        {#if $previewFirst}
+            <MaterialButton variant="contained" icon="play" disabled={$outLocked || !after} title={$outLocked ? "operator.screen_locked" : "preview.go_live [Enter]"} on:click={goLive}>
+                <T id="preview.go_live" />
+            </MaterialButton>
+        {/if}
     </div>
 </div>
 
@@ -89,43 +83,24 @@
     .previewFirst {
         display: flex;
         flex-direction: column;
-        gap: 4px;
-        margin: 5px;
-    }
-
-    .screen {
-        position: relative;
-        width: 100%;
-        overflow: hidden;
-        border-radius: 4px;
-        outline: 2px solid var(--connected);
-        outline-offset: 0;
-        background-color: var(--primary-darkest);
-    }
-    /* a video's own controls stay out of it */
-    .screen :global(.main) {
-        pointer-events: none;
-    }
-
-    .nothing {
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 10px;
-        text-align: center;
-        white-space: normal;
-        opacity: 0.7;
+        margin: 0 5px;
     }
 
     .row {
         display: flex;
-        justify-content: flex-end;
+        align-items: center;
         gap: 6px;
+        min-height: 26px;
+    }
+    .row :global(button) {
+        flex-shrink: 0;
+    }
+    .switch {
+        flex: 1;
+        min-width: 0;
     }
     .name {
-        flex-shrink: 0;
-        padding-top: 4px;
+        flex: 1;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
