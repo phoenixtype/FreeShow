@@ -16,6 +16,7 @@ import { setupCloudSync } from "./cloudSync"
 import { wait, waitUntilValueIsDefined } from "./common"
 import { getDefaultElements } from "./createData"
 import { setLanguage } from "./language"
+import { offerLastScreen, watchScreen } from "../scriptural/lastScreen"
 import { askForKeptScreens, takeBackScreens } from "../scriptural/keptScreens"
 import { storeSubscriber } from "./listeners"
 import { autoOpenLastUsedProfile, openProfileByName } from "./profile"
@@ -90,6 +91,9 @@ async function startupMain() {
 
     const hasProfiles = Object.keys(get(profiles)).filter((a) => a !== "admin").length > 0
     if (!hasProfiles || get(activeProfile) !== null) checkStartupActions()
+
+    watchScreen()
+    offerLastScreen()
 
     startTracking()
     contentProviderSync(true)

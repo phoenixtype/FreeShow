@@ -2,7 +2,7 @@
 // The buttons, the keys and the agent all call these, so each does the same thing.
 
 import { get } from "svelte/store"
-import type { OutData, Outputs } from "../../types/Output"
+import type { CoveredScreens, OutData, Outputs } from "../../types/Output"
 import type { Item, OutSlide } from "../../types/Show"
 import { mediaList } from "../ai/agent/mediaLibrary"
 import { matchTitle } from "../ai/voice/matthias"
@@ -26,11 +26,16 @@ export function isBlackScreen(all: Outputs = get(outputs)): boolean {
 
 // WHAT IS UNDER BLACK OR THE LOGO
 
-type Covered = Pick<OutData, "slide" | "background" | "overlays" | "effects" | "transition">
-
 // by screen: what it showed before it was covered
-let covered: { [outputId: string]: Covered } = {}
-let logo: { overlay?: string; path?: string } = {}
+let covered: CoveredScreens["outs"] = {}
+let logo: CoveredScreens["logo"] = {}
+
+/** for the next start, should the app stop while a cover is up (lastScreen.ts) */
+export const getCovered = (): CoveredScreens | null => (Object.keys(covered).length ? { outs: covered, logo } : null)
+export function setCovered(state: CoveredScreens | null) {
+    covered = state?.outs || {}
+    logo = state?.logo || {}
+}
 
 const showsLogo = (out: OutData | undefined) => !isBlack(out?.slide) && (logo.overlay ? !!out?.overlays?.includes(logo.overlay) : !!logo.path && out?.background?.path === logo.path)
 
@@ -71,7 +76,7 @@ export function uncover() {
             const out = all[id]?.out
             if (!out || (!isBlack(out.slide) && !under[id])) return
 
-            const was: Covered = under[id] || {}
+            const was: CoveredScreens["outs"][string] = under[id] || {}
             const added = (out.overlays || []).filter((overlay) => overlay !== logo.overlay)
             if (isBlack(out.slide) || !out.slide) {
                 out.slide = was.slide || null

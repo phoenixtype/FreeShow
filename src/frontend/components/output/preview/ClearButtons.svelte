@@ -2,6 +2,7 @@
     import { createEventDispatcher } from "svelte"
     import { clearAudio } from "../../../audio/audioFading"
     import { screenCountdown } from "../../../scriptural/countdownTo"
+    import { lastScreenOffered, putBackLastScreen } from "../../../scriptural/lastScreen"
     import { isBlackScreen, isLogoScreen, pressLogo, toggleBlack } from "../../../scriptural/screenCovers"
     import { screenMessage } from "../../../scriptural/screenMessage"
     import { activePopup, activeTimers, dictionary, isFadingOut, isTimelinePlaying, media, outLocked, outputCache, outputs, overlayTimers, playingAudio, playingMetronome, styles, timelineRecordingAction } from "../../../stores"
@@ -151,9 +152,9 @@
 
     <span>
         {#if allCleared && $outputCache && $outputCache?.slide?.type !== "ppt"}
-            <MaterialButton style="padding: 0.42em 0.8em;" class="clearAll" disabled={$outLocked || !enableRestore} title="preview.restore_output" on:click={restoreOutput}>
+            <MaterialButton style="padding: 0.42em 0.8em;" class="clearAll" disabled={$outLocked || !enableRestore} title={$lastScreenOffered ? "operator.put_back_hint" : "preview.restore_output"} on:click={$lastScreenOffered ? putBackLastScreen : restoreOutput}>
                 <Icon id="reset" size={1.2} white />
-                <T id="preview.restore_output" />
+                <T id={$lastScreenOffered ? "operator.put_back" : "preview.restore_output"} />
             </MaterialButton>
         {:else}
             <MaterialButton style="padding: 0.42em 0.8em;" class="clearAll" disabled={$outLocked || allCleared} title="clear.all [F8]" on:click={() => clearAll(true)} red>

@@ -71,6 +71,19 @@ export interface RtmpStatus {
     [destinationId: string]: { state: RtmpDestinationState; error?: string; restarts?: number; lastIssue?: string }
 }
 
+/** what was on the screens when the app stopped without being closed */
+export interface LastScreenState {
+    outs: { [outputId: string]: OutData }
+    /** the passage that was up, so that Next goes on from it */
+    scripture: any
+    /** what Black or Logo was covering */
+    covered: CoveredScreens | null
+}
+export interface CoveredScreens {
+    outs: { [outputId: string]: Pick<OutData, "slide" | "background" | "overlays" | "effects" | "transition"> }
+    logo: { overlay?: string; path?: string }
+}
+
 export interface OutData {
     refresh?: number
     background?: null | OutBackground

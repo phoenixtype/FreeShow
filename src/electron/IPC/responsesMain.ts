@@ -1,3 +1,4 @@
+import { LastScreen } from "../output/helpers/lastScreen"
 import { KeptScreens } from "../output/helpers/keptScreens"
 import type { BrowserWindow, DesktopCapturerSource } from "electron"
 import { app, clipboard, desktopCapturer, screen, shell, systemPreferences } from "electron"
@@ -73,6 +74,8 @@ export const mainResponses: MainResponses = {
         return told ? { told, presenting } : null
     },
     [Main.KEPT_SCREENS_TAKEN]: () => KeptScreens.release(),
+    [Main.KEEP_SCREEN]: (state) => LastScreen.keep(state),
+    [Main.LAST_SCREEN]: () => LastScreen.take(),
     // STORES
     [Main.SETTINGS]: () => getStore("SETTINGS"),
     [Main.SYNCED_SETTINGS]: () => getStore("SYNCED_SETTINGS"),

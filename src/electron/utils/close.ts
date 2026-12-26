@@ -6,6 +6,7 @@ import { sendMain, sendToMain } from "../IPC/main"
 import { StreamReceiverHost } from "../capture/StreamReceiverHost"
 import { NdiReceiver } from "../ndi/NdiReceiver"
 import { OutputHelper } from "../output/OutputHelper"
+import { LastScreen } from "../output/helpers/lastScreen"
 import { closeServers } from "../servers"
 import { RtmpStreamer } from "../streaming/RtmpStreamer"
 import { setAgentServer } from "../agent/agentServer"
@@ -35,6 +36,7 @@ export async function exitApp() {
 
     dialogClose = false
 
+    LastScreen.forget()
     SpeechToText.stop()
 
     RtmpStreamer.stopAll()

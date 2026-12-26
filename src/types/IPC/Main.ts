@@ -12,7 +12,7 @@ import type { RecordsRequest, SaveResult } from "../ai/Records"
 import type { AIProviderId, AiSetupOptions, EngineStatus } from "../ai/Ai"
 import type { SttEngineOptions } from "../ai/AiSettings"
 import type { ErrorLog, FileFolder, LessonsData, LyricSearchResult, MainFilePaths, Media, MediaCodecInfo, OS, SpotifyState, Subtitle } from "../Main"
-import type { Output } from "../Output"
+import type { LastScreenState, Output } from "../Output"
 import type { Folders, Projects } from "../Projects"
 import type { Dictionary, Resolution, Themes } from "../Settings"
 import type { Overlays, Show, Shows, Templates, TrimmedShows } from "../Show"
@@ -38,6 +38,8 @@ export enum Main {
     CHECK_RAM_USAGE = "CHECK_RAM_USAGE",
     KEPT_SCREENS = "KEPT_SCREENS",
     KEPT_SCREENS_TAKEN = "KEPT_SCREENS_TAKEN",
+    KEEP_SCREEN = "KEEP_SCREEN",
+    LAST_SCREEN = "LAST_SCREEN",
     // STORES
     SETTINGS = "SETTINGS",
     SYNCED_SETTINGS = "SYNCED_SETTINGS",
@@ -223,6 +225,7 @@ export interface MainSendPayloads {
     [Main.BIBLE]: { id: string; name: string }
     [Main.SHOW]: { id: string; name: string }
     [Main.SAVE]: SaveData
+    [Main.KEEP_SCREEN]: LastScreenState | null
     ////////////
     [Main.DELETE_BACKUP]: { path: string }
     [Main.SPELLCHECK]: { addToDictionary?: string; fixSpelling?: string }
@@ -352,6 +355,7 @@ export interface MainReturnPayloads {
     [Main.CHECK_RAM_USAGE]: { total: number; free: number; performanceMode: boolean }
     [Main.KEPT_SCREENS]: { told: { [channel: string]: any }; presenting: boolean } | null
     [Main.KEPT_SCREENS_TAKEN]: void
+    [Main.LAST_SCREEN]: LastScreenState | null
     ///
     // [Main.SAVE]: { closeWhenFinished: boolean; customTriggers: any } | Promise<void>
     [Main.BACKUPS]: { path: string; name: string; date: number; size: number }[]
