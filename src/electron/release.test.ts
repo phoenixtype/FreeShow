@@ -17,6 +17,14 @@ describe("release builds", () => {
         for (const env of names) expect(job(name)).toContain(`${env}: \${{ secrets.${env} }}`)
     })
 
+    it("makes one draft, after the tests and before the builds, so two builds cannot each make their own", () => {
+        const verify = job("verify")
+        expect(verify).toContain('gh release create "$GITHUB_REF_NAME" --draft')
+        expect(verify).toContain('gh release view "$GITHUB_REF_NAME"')
+        expect(verify.indexOf("npm run test:unit")).toBeLessThan(verify.indexOf("gh release create"))
+        for (const name of ["publish_windows", "publish_linux", "publish_linux_arm", "publish_mac"]) expect(job(name)).toContain("needs: verify")
+    })
+
     it("checks the mac apps are notarized before the release can be published", () => {
         expect(job("publish_mac")).toContain("xcrun stapler validate")
         expect(job("publish_mac")).toContain("spctl --assess")

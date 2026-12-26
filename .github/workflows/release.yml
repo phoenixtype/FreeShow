@@ -44,6 +44,15 @@ jobs:
       - name: Unit tests
         run: npm run test:unit
 
+      # one draft for every build to upload into: builds that start together would each make their own
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "${GITHUB_REF_NAME#v}" --notes ""
+
   publish_windows:
     needs: verify
     name: "Publish Windows"
@@ -142,11 +151,6 @@ jobs:
           |
           sudo apt-get install ruby ruby-dev build-essential
           sudo gem install --no-document fpm
-
-      # wait because this will only publish if the draft exists
-      - name: Sleep for 1.5 minute
-        run: sleep 90s
-        shell: bash
 
       - name: Build and release app
         env:
